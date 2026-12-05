@@ -1,17 +1,27 @@
 // src/pages/AddGoodPage.tsx
-import { useState } from 'react';
-import { Tag } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BanknoteArrowDown, BanknoteArrowUp, Calculator, Check, MoveVertical, Palette, ScanBox, Tag } from 'lucide-react';
 import { SearchableSelect, type Option } from '../components/SearchableSelect';
+import { BackButton } from '../components/BackButton';
 
 export function AddGoodPage() {
-  // 1. Состояние для значений полей
+  // 1. Состояние для значений полей (Основные)
   const [name, setName] = useState('');
   const [type, setType] = useState('');
   const [color, setColor] = useState('');
   const [size, setSize] = useState('');
 
-  // 2. Состояние для списков опций (чтобы можно было добавлять новые)
-  const [typeOptions, setTypeOptions] = useState<Option[]>([
+  // 1.1 Состояние для значений полей (Цены)
+  const [priceBuy, setPriceBuy] = useState('');
+  const [coefficient, setCoefficient] = useState('');
+  const [priceSell, setPriceSell] = useState('');
+
+  useEffect(() => {
+    setPriceSell(String(+coefficient * +priceBuy))
+  }, [priceBuy, coefficient])
+
+  // 2. Состояние для списков опций
+  const [typeOptions] = useState<Option[]>([
     { value: 'flowers', label: 'Цветы' },
     { value: 'package', label: 'Упаковка' },
     { value: 'grass', label: 'Зелень' },
@@ -19,75 +29,28 @@ export function AddGoodPage() {
   ]);
 
   const [colorOptions, setColorOptions] = useState<Option[]>([
-    { value: 'white', label: 'Белый' },
-    { value: 'pink', label: 'Розовый' },
-    { value: 'red', label: 'Красный' },
-    { value: 'mix', label: 'Микс' },
+    { value: 'Белый', label: 'Белый' },
+    { value: 'Розовый', label: 'Розовый' },
+    { value: 'Красный', label: 'Красный' },
+    { value: 'Микс', label: 'Микс' },
   ]);
 
   const [sizeOptions, setSizeOptions] = useState<Option[]>([
-    { value: '40', label: '40 см' },
-    { value: '50', label: '50 см' },
-    { value: '60', label: '60 см' },
-    { value: '70', label: '70 см' },
+    { value: '40 см', label: '40 см' },
+    { value: '50 см', label: '50 см' },
+    { value: '60 см', label: '60 см' },
+    { value: '70 см', label: '70 см' },
   ]);
 
-  // 3. Конфигурация полей формы
-  const fields = [
-    {
-      name: 'name',
-      title: 'Название товара',
-      icon: Tag,
-      type: 'text',
-    },
-    {
-      name: 'type',
-      title: 'Категория',
-      icon: Tag,
-      type: 'select',
-      options: typeOptions,
-      creatable: false, // Категории лучше не создавать на лету
-    },
-    {
-      name: 'color',
-      title: 'Цвет',
-      icon: Tag,
-      type: 'select',
-      options: colorOptions,
-      creatable: true, // Разрешаем добавлять новые цвета
-    },
-    {
-      name: 'size',
-      title: 'Длина / размер',
-      icon: Tag,
-      type: 'select',
-      options: sizeOptions,
-      creatable: true, // Разрешаем добавлять новые размеры
-    },
-  ];
+  // Изменили название переменной (была опечатка с русской С) и добавили пару вариантов
+  const [coefficientOptions, setCoefficientOptions] = useState<Option[]>([
+    { value: '1.2', label: '1.2' },
+    { value: '1.5', label: '1.5' },
+    { value: '2.0', label: '2.0' },
+    { value: '3.2', label: '3.2' },
+  ]);
 
-  // 4. Универсальный обработчик изменения значений
-  const handleValueChange = (fieldName: string, value: string) => {
-    switch (fieldName) {
-      case 'name': setName(value); break;
-      case 'type': setType(value); break;
-      case 'color': setColor(value); break;
-      case 'size': setSize(value); break;
-    }
-  };
-
-  // 5. Получение текущего значения поля
-  const getValue = (fieldName: string) => {
-    switch (fieldName) {
-      case 'name': return name;
-      case 'type': return type;
-      case 'color': return color;
-      case 'size': return size;
-      default: return '';
-    }
-  };
-
-  // 6. Обработчики создания новых опций
+  // 3. Обработчики создания новых опций (creatable)
   const handleCreateColor = (newLabel: string) => {
     const newValue = newLabel.toLowerCase().replace(/\s+/g, '-');
     setColorOptions((prev) => [...prev, { value: newValue, label: newLabel }]);
@@ -100,69 +63,159 @@ export function AddGoodPage() {
     return newValue;
   };
 
-  // 7. Сохранение формы
+  const handleCreateCoefficient = (newLabel: string) => {
+    const newValue = newLabel.replace(',', '.'); // На всякий случай меняем запятую на точку
+    setCoefficientOptions((prev) => [...prev, { value: newValue, label: newLabel }]);
+    return newValue;
+  };
+
+  // 4. Конфигурация полей (Основные)
+  const fields = [
+    {
+      value: name,
+      name: 'name',
+      title: 'Название товара',
+      icon: Tag,
+      type: 'text',
+      setValue: setName,
+    },
+    {
+      value: type,
+      name: 'type',
+      title: 'Категория',
+      icon: ScanBox,
+      type: 'select',
+      options: typeOptions,
+      creatable: false,
+      setValue: setType,
+    },
+    {
+      value: color,
+      name: 'color',
+      title: 'Цвет',
+      icon: Palette,
+      type: 'select',
+      options: colorOptions,
+      creatable: true,
+      createFunction: handleCreateColor,
+      setValue: setColor,
+    },
+    {
+      value: size,
+      name: 'size',
+      title: 'Длина / размер',
+      icon: MoveVertical,
+      type: 'select',
+      options: sizeOptions,
+      creatable: true,
+      createFunction: handleCreateSize,
+      setValue: setSize,
+    },
+  ];
+
+  // 4.1 Конфигурация полей (Цены)
+  const fieldsPrice = [
+    {
+      value: priceBuy,
+      name: 'priceBuy',
+      title: 'Закупочная цена',
+      icon: BanknoteArrowDown,
+      type: 'text',
+      setValue: setPriceBuy,
+    },
+    {
+      value: coefficient,
+      name: 'coefficient',
+      title: 'Коэффициент наценки',
+      icon: Calculator,
+      type: 'select',
+      options: coefficientOptions,
+      creatable: true,
+      createFunction: handleCreateCoefficient,
+      setValue: setCoefficient,
+    },
+    {
+      value: priceSell,
+      name: 'priceSell',
+      title: 'Цена продажи',
+      icon: BanknoteArrowUp,
+      type: 'text',
+      setValue: setPriceSell,
+    },
+  ];
+
+  // 5. Сохранение формы
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log('Данные нового товара:', { name, type, color, size });
+    const formData = { name, type, color, size, priceBuy, coefficient, priceSell };
+    console.log('Данные нового товара:', formData);
     alert(`Товар "${name}" готов к сохранению!\nДанные в консоли.`);
+  };
+
+  // 6. Универсальный рендер строки формы
+  const createItem = (item: any) => {
+    const Icon = item.icon;
+    return (
+      <div
+        key={item.name}
+        className="grid grid-cols-[40px_100px_1fr] items-center gap-2 py-3 border-b border-border last:border-0"
+      >
+        <Icon className="h-6 w-6 text-brand" />
+        <div className="text-body-md font-medium text-text-primary">
+          {item.title}
+        </div>
+
+        {item.type === 'text' ? (
+          <input
+            className="input"
+            type="text"
+            value={item.value}
+            onChange={(e) => item.setValue(e.target.value)}
+            // Динамический плейсхолдер в зависимости от названия поля
+            placeholder={`Введите ${item.title.toLowerCase()}...`}
+          />
+        ) : item.type === 'select' ? (
+          <SearchableSelect
+            options={item.options || []}
+            value={item.value}
+            onChange={(val) => item.setValue(val)}
+            searchable={true}
+            creatable={item.creatable}
+            onCreate={item.createFunction}
+            placeholder={`Выберите ${item.title.toLowerCase()}...`}
+          />
+        ) : null}
+      </div>
+    );
   };
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <header className="mb-8">
-        <h1 className="text-heading-1 text-text-primary">Новый товар</h1>
-        <p className="text-body-md text-text-secondary mt-1">
-          Добавьте новый товар для склада
-        </p>
+      <header className="mb-8 flex flex-row gap-4 items-start">
+        <BackButton />
+        <div>
+          <h1 className="text-heading-1 text-brand">Новый товар</h1>
+          <p className="text-body-md text-text-secondary mt-1">
+            Добавьте новый товар для склада
+          </p>
+        </div>
       </header>
 
-      <form onSubmit={handleSubmit} className="frame space-y-2">
-        {fields.map((item) => {
-          const Icon = item.icon;
-          const value = getValue(item.name);
+      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+        {/* Основные характеристики */}
+        <div className="frame flex flex-col">
+          {fields.map((item) => createItem(item))}
+        </div>
 
-          return (
-            <div
-              key={item.name}
-              className="grid grid-cols-[40px_140px_1fr] items-center gap-4 py-3 border-b border-border last:border-0"
-            >
-              <Icon className="h-6 w-6 text-text-secondary" />
+        {/* Цены */}
+        <div className="frame flex flex-col">
+          <h2 className="text-heading-2 text-text-primary mb-2">Цены по умолчанию</h2>
+          {fieldsPrice.map((item) => createItem(item))}
+        </div>
 
-              <div className="text-body-md font-medium text-text-primary">
-                {item.title}
-              </div>
-
-              {item.type === 'text' ? (
-                <input
-                  className="input"
-                  type="text"
-                  value={value}
-                  onChange={(e) => handleValueChange(item.name, e.target.value)}
-                  placeholder="Введите название..."
-                />
-              ) : item.type === 'select' ? (
-                <SearchableSelect
-                  options={item.options || []}
-                  value={value}
-                  onChange={(val) => handleValueChange(item.name, val)}
-                  searchable={true}
-                  creatable={item.creatable}
-                  onCreate={
-                    item.name === 'color'
-                      ? handleCreateColor
-                      : item.name === 'size'
-                        ? handleCreateSize
-                        : undefined
-                  }
-                  placeholder={`Выберите ${item.title.toLowerCase()}...`}
-                />
-              ) : null}
-            </div>
-          );
-        })}
-
-        <div className="pt-6 flex justify-end">
+        <div className="pt-4 flex justify-end">
           <button type="submit" className="button button-primary">
+            <Check />
             Сохранить товар
           </button>
         </div>

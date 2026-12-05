@@ -1,6 +1,8 @@
 // src/pages/ExamplePage.tsx
 import { useState } from 'react';
+import { Plus, Package, ArrowRight } from 'lucide-react';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { ActionCard } from '../components/ActionCard';
 
 export function ExamplePage() {
   return (
@@ -8,12 +10,13 @@ export function ExamplePage() {
       <header>
         <h1 className="text-2xl font-bold text-text-primary">UI Kit · FloraСклад</h1>
         <p className="mt-1 text-sm text-text-secondary">
-          Все классы из <code>@layer components</code>: типографика, кнопки, бейджи, инпуты
+          Все классы из <code>@layer components</code>: типографика, кнопки, карточки, бейджи, инпуты
         </p>
       </header>
 
       <TypographySection />
       <ButtonSection />
+      <ActionCardSection />
       <BadgeSection />
       <BadgeCountSection />
       <InputSection />
@@ -23,10 +26,70 @@ export function ExamplePage() {
 }
 
 /* ============================================================
+   ACTION CARDS (Быстрые действия)
+   ============================================================ */
+function ActionCardSection() {
+  return (
+    <section className="space-y-10">
+      <SectionTitle id="action-card" title="Action Card" hint=".action-card" />
+
+      <SubSection title="Варианты (variant)">
+        <Grid cols={3}>
+          <Demo label="variant='green' (bg-brand-light)">
+            <ActionCard
+              to="/orders/new"
+              icon={<Plus className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+              label="Новый заказ"
+              variant="green"
+            />
+          </Demo>
+
+          <Demo label="variant='beige' (bg-surface-secondary)">
+            <ActionCard
+              to="/supplies/new"
+              icon={<Package className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+              label="Приемка"
+              variant="beige"
+            />
+          </Demo>
+
+          <Demo label="С любой другой иконкой">
+            <ActionCard
+              to="/analytics"
+              icon={<ArrowRight className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+              label="Аналитика"
+              variant="green"
+            />
+          </Demo>
+        </Grid>
+      </SubSection>
+
+      <SubSection title="В реальном интерфейсе (сетка)">
+        <div className="max-w-md">
+          <div className="grid grid-cols-2 gap-4">
+            <ActionCard
+              to="/orders/new"
+              icon={<Plus className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+              label="Новый заказ"
+              variant="green"
+            />
+            <ActionCard
+              to="/supplies/new"
+              icon={<Package className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+              label="Приемка"
+              variant="beige"
+            />
+          </div>
+        </div>
+      </SubSection>
+    </section>
+  );
+}
+
+/* ============================================================
    SEARCHABLE SELECT (COMBOBOX)
    ============================================================ */
 function SearchableSelectSection() {
-  // Состояние для списка городов
   const [cities, setCities] = useState([
     { value: 'msk', label: 'Москва' },
     { value: 'spb', label: 'Санкт-Петербург' },
@@ -35,7 +98,6 @@ function SearchableSelectSection() {
     { value: 'kzn', label: 'Казань' },
   ]);
 
-  // Выбранные значения для примеров
   const [city, setCity] = useState('');
   const [courier, setCourier] = useState('');
   const [status, setStatus] = useState('new');
@@ -54,11 +116,10 @@ function SearchableSelectSection() {
     { value: 'cancelled', label: 'Отменён' },
   ];
 
-  // Колбэк для создания нового города
   const handleCreateCity = (newCityName: string) => {
     const newValue = newCityName.toLowerCase().replace(/\s+/g, '-');
     setCities((prev) => [...prev, { value: newValue, label: newCityName }]);
-    return newValue; // Возвращаем id, чтобы компонент его выбрал
+    return newValue;
   };
 
   return (

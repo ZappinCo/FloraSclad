@@ -4,8 +4,12 @@ import { StoragePage } from "./pages/StoragePage";
 import { BottomNav, type BottomNavItem } from "./components/BottomNav";
 import { Box, House, ShoppingCart, Users } from "lucide-react";
 import { ExamplePage } from "./pages/ExamplePage";
-import path from "node:path";
 import { AddGoodPage } from "./pages/AddGoodPage";
+import { MainPage } from "./pages/MainPage";
+import { OrdersPage } from "./pages/OrdersPage";
+import { GoodDetailPage } from "./pages/GoodDetailPage";
+import { ClientsPage } from "./pages/ClientsPage";
+import { ClientDetailPage } from "./pages/ClientDetailPage";
 
 const items: BottomNavItem[] = [
   { to: '/', label: 'Главная', icon: <House />, end: true },
@@ -16,10 +20,10 @@ const items: BottomNavItem[] = [
 
 function Root() {
   return (
-    <>
+    <div className="pb-20">
       <Outlet />
       <BottomNav items={items} />
-    </>
+    </div>
   );
 }
 
@@ -28,6 +32,10 @@ export const router = createBrowserRouter([
     path: "/",
     element: <Root />,
     children: [
+       {
+        index: true,
+        element: <MainPage />,
+      },
       {
         path: "/storage",
         element: <StoragePage />,
@@ -39,8 +47,24 @@ export const router = createBrowserRouter([
         element: <AddGoodPage />
       },
       {
+        path: "/orders",
+        element: <OrdersPage />
+      },
+      {
         path: "/example",
         element: <ExamplePage />,
+      },
+      {
+        path: "/detailgood",
+        element: <GoodDetailPage />,
+      },
+      {
+        path: "/clients",
+        element: <ClientsPage />,
+      },
+      {
+        path: "/client",
+        element: <ClientDetailPage />,
       },
 
     ]

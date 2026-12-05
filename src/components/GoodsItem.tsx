@@ -1,7 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import type { GoodFlower, GoodItem } from "../type/goods";
+import { useNavigate } from "react-router";
 
 export function GoodsItem({ item }: { item: GoodItem | GoodFlower }) {
+  const navigate = useNavigate();
   const totalCount = item.supplies.reduce((acc, s) => acc + s.count, 0);
   const lastSupply = item.supplies[item.supplies.length - 1];
   const currentPrice = lastSupply ? lastSupply.priceSell : 0;
@@ -10,7 +12,7 @@ export function GoodsItem({ item }: { item: GoodItem | GoodFlower }) {
   const isOutOfStock = totalCount === 0;
 
   return (
-    <div className="frame w-full grid grid-cols-[1fr_20px]">
+    <div className="frame w-full grid grid-cols-[1fr_20px]" onClick={() => navigate("/detailgood")}>
       <div className="flex justify-between">
         <div className="flex flex-col gap-2 items-start">
           <h3 className="text-button flex items-center">{item.name}</h3>

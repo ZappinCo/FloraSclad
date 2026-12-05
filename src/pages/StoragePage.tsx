@@ -3,12 +3,16 @@ import { SearchInput } from "../components/SearchInput";
 import { useState } from "react";
 import { mockGoods, type GoodsType } from "../type/goods";
 import { GoodsItem } from "../components/GoodsItem";
+import { useNavigate } from "react-router";
+import { AppIconName } from "../components/AppIcon";
+import { ActionCard } from "../components/ActionCard";
 
 interface FiltersType {
   type: GoodsType
   name: string
 }
 export function StoragePage() {
+  const navigate = useNavigate();
   const items = mockGoods;
   const [query, setQuery] = useState('');
   const [checked, setChecked] = useState<GoodsType>("all")
@@ -23,14 +27,28 @@ export function StoragePage() {
   ]
   return (
     <div className="flex flex-col p-5 gap-3">
-      <div className="flex justify-between">
-        <h1 className="text-heading-1">Склад</h1>
-      </div>
+      <AppIconName name='Склад'/>
       {/* <div className="badge badge-completed badge-lg text-text-primary"><Box /> Через приемку добавляются новые поставки </div> */}
       <div className="grid grid-cols-3 gap-3 overflow-hidden">
-        <div className="button button-secondary flex flex-col text-text-primary text-sm"><Van />Поставки</div>
-        <div className="button button-secondary flex flex-col text-text-primary text-sm"><CircleMinus />Списания</div>
-        <div className="button button-secondary flex flex-col text-text-primary text-sm"><ListTodo />Инвентаризация</div>
+        <ActionCard
+          to="/supplies/new"
+          icon={<Van className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+          label="Поставки"
+          variant="green"
+        />
+        <ActionCard
+          to="/supplies/new"
+          icon={<CircleMinus className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+          label="Списания"
+          variant="beige"
+        />
+        <ActionCard
+          to="/supplies/new"
+          icon={<ListTodo className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+          label="Инвентаризация"
+          variant="green"
+        />
+
       </div>
       <SearchInput
         value={query}
@@ -51,7 +69,7 @@ export function StoragePage() {
         <h2 className="text-heading-2 flex items-center">{`Товары (${items.length})`}</h2>
 
         <button className="button button-ghost p-2">По названию <ArrowUpAZ /></button>
-        <button className="button button-primary p-2 h-10 w-10 justify-self-end"><Plus /></button>
+        <button className="button button-primary p-2 h-10 w-10 justify-self-end" onClick={() => navigate("/addgood")}><Plus /></button>
       </div>
       <div className="flex flex-col gap-3 overflow-y-auto">
         {items.map((item) =>
