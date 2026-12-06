@@ -1,0 +1,83 @@
+generator client {
+  provider     = "prisma-client-js"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  role         String   @default("florist")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("users")
+}
+
+model Color {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  products  Product[]
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("colors")
+}
+
+model Size {
+  id        Int       @id @default(autoincrement())
+  lengthCm  Int       @unique @map("length_cm")
+  products  Product[]
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("sizes")
+}
+
+model Coefficient {
+  id        Int      @id @default(autoincrement())
+  value     Decimal  @unique @db.Decimal(4, 2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("coefficients")
+}
+
+model Product {
+  id            Int             @id @default(autoincrement())
+  name          String
+  type          String
+  colorId       Int?            @map("color_id")
+  color         Color?          @relation(fields: [colorId], references: [id])
+  sizeId        Int?            @map("size_id")
+  size          Size?           @relation(fields: [sizeId], references: [id])
+  shelfLifeDays Int?            @map("shelf_life_days")
+  imageUrl      String?         @map("image_url")   // ← НОВОЕ
+  supplies      ProductSupply[]
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([type])
+  @@index([name])
+  @@map("products")
+}
+
+model ProductSupply {
+  id              Int      @id @default(autoincrement())
+  productId       Int      @map("product_id")
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity        Int      // сколько пришло
+  quantityCurrent Int      @map("quantity_current") // сколько осталось
+  priceBuy        Decimal  @map("price_buy") @db.Decimal(10, 2)
+  priceSell       Decimal  @map("price_sell") @db.Decimal(10, 2)
+  coefficient     Decimal? @db.Decimal(4, 2)
+  expiryDate      DateTime? @map("expiry_date") @db.Date
+  receivedAt      DateTime @default(now()) @map("received_at") @db.Timestamptz
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([productId])
+  @@index([expiryDate])
+  @@map("product_supplies")
+}
