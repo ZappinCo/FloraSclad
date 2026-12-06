@@ -15,13 +15,18 @@ RUN npm ci
 # Исходники
 COPY . .
 
-# Сборка shared → dist, затем API → dist
+# 1. Собираем shared — нужен api как зависимость
 RUN npm run build -w @flora/shared
-RUN npm run build -w api
 
-# Генерация Prisma Client под Linux/Alpine.
-# На Windows клиент генерируется под win32, и в Alpine он бы не заработал.
-RUN npx prisma generate --schema=apps/api/prisma/schema.prisma
+# 2. Генерируем Prisma Client — ДО сборки api!
+#    Prisma 7 CLI ищет prisma7.config.ts в текущей директории,
+#    поэтому обязательно cd apps/api.
+WORKDIR /app/apps/api
+RUN npx prisma generate
+WORKDIR /app
+
+# 3. Теперь у PrismaClient есть типы — nest build пройдёт
+RUN npm run build -w api
 
 # ============================================================
 # Этап 2: production
@@ -29,14 +34,13 @@ RUN npx prisma generate --schema=apps/api/prisma/schema.prisma
 FROM node:22-alpine AS production
 WORKDIR /app
 
-# Только production-зависимости
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 RUN npm ci --omit=dev
 
-# Сгенерированный Prisma Client (важно — копируем из builder)
+# Сгенерированный Prisma Client (главное — эти две папки)
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 
@@ -44,17 +48,13 @@ COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 
-# Prisma-схема и миграции нужны для migrate deploy при старте
+# Prisma-схема, миграции и конфиг для migrate deploy при старте
 COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
 COPY --from=builder /app/apps/api/prisma7.config.ts ./apps/api/prisma7.config.ts
 
-# Папка для загруженных изображений
 RUN mkdir -p apps/api/uploads
 
 WORKDIR /app/apps/api
-
 EXPOSE 3000
 
-# Миграции + запуск. --schema указываем явно,
-# чтобы prisma не искала конфиг в странных местах.
-CMD ["sh", "-c", "npx prisma migrate deploy --schema=prisma/schema.prisma && node dist/main.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
