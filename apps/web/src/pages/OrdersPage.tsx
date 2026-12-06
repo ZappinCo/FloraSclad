@@ -1,7 +1,7 @@
 // src/pages/OrdersPage.tsx
 import { Plus, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { OrderItem, type Order } from '../components/OrderItem';
-import { AppIcon, AppIconName } from '../components/AppIcon';
+import {AppIconName } from '../components/AppIcon';
 
 // Демо-данные на основе скриншота
 const MOCK_ORDERS: Order[] = [

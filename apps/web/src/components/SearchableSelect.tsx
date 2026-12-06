@@ -54,8 +54,8 @@ export function SearchableSelect({
   const filteredOptions =
     searchable && query
       ? options.filter((opt) =>
-          opt.label.toLowerCase().includes(query.toLowerCase()),
-        )
+        opt.label.toLowerCase().includes(query.toLowerCase()),
+      )
       : options;
 
   const displayValue = selectedOption?.label ?? pendingLabel;
@@ -94,15 +94,16 @@ export function SearchableSelect({
     try {
       const result = onCreate(trimmedQuery);
       const resolved = result instanceof Promise ? await result : result;
-      if (resolved != null && resolved !== '') {
+
+      // typeof сужает string | void до string
+      if (typeof resolved === 'string' && resolved.length > 0) {
         onChange(resolved);
       } else {
-        // onCreate не вернул value — откатываем отображение
+        // onCreate вернул void — откатываем отображение
         setPendingLabel('');
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Не удалось создать';
+      const message = err instanceof Error ? err.message : 'Не удалось создать';
       setCreateError(message);
       setPendingLabel('');
     } finally {

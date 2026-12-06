@@ -1,4 +1,4 @@
-import { ArrowUpAZ, Box, CircleMinus, ListTodo, Plus, Van } from "lucide-react";
+import { CircleMinus, ListTodo, Plus, Van } from "lucide-react";
 import { SearchInput } from "../components/SearchInput";
 import { useState } from "react";
 import type { GoodsType } from '@flora/shared';
