@@ -4,28 +4,33 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 
-# Манифесты всего монорепо — для корректного npm ci и кэширования
+# Манифесты всех workspace — для корректного npm ci и кэширования слоёв.
+# Копируем только package.json/package-lock.json, чтобы при изменении
+# исходников этот слой не инвалидировался.
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 
+# Устанавливаем все зависимости, включая dev — они нужны для сборки
 RUN npm ci
 
-# Исходники
+# Исходники всего монорепо
 COPY . .
 
-# 1. Собираем shared — нужен api как зависимость
+# 1. Собираем shared — от него зависит api
 RUN npm run build -w @flora/shared
 
-# 2. Генерируем Prisma Client — ДО сборки api!
-#    Prisma 7 CLI ищет prisma7.config.ts в текущей директории,
-#    поэтому обязательно cd apps/api.
+# 2. Генерируем Prisma Client ДО сборки api.
+#    prisma7.config.ts резолвит env('DATABASE_URL') при загрузке модуля,
+#    поэтому подставляем фиктивный URL. `generate` не подключается к БД —
+#    ему нужен только файл schema.prisma. В итоговый образ URL не попадает,
+#    он действует только для этого RUN.
 WORKDIR /app/apps/api
-RUN npx prisma generate
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate
 WORKDIR /app
 
-# 3. Теперь у PrismaClient есть типы — nest build пройдёт
+# 3. Теперь типы PrismaClient доступны — nest build пройдёт
 RUN npm run build -w api
 
 # ============================================================
@@ -34,13 +39,18 @@ RUN npm run build -w api
 FROM node:22-alpine AS production
 WORKDIR /app
 
+# openssl нужен Prisma на Alpine для корректной работы query engine
+RUN apk add --no-cache openssl
+
+# Только production-зависимости
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 RUN npm ci --omit=dev
 
-# Сгенерированный Prisma Client (главное — эти две папки)
+# Сгенерированный Prisma Client — npm ci --omit=dev пересоздал node_modules,
+# поэтому копируем сгенерированный клиент из builder вручную
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 
@@ -48,13 +58,17 @@ COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 
-# Prisma-схема, миграции и конфиг для migrate deploy при старте
+# Схема, миграции и конфиг Prisma — нужны для `migrate deploy` при старте
 COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
 COPY --from=builder /app/apps/api/prisma7.config.ts ./apps/api/prisma7.config.ts
 
+# Папка для загруженных картинок (в compose монтируется volume)
 RUN mkdir -p apps/api/uploads
 
 WORKDIR /app/apps/api
 EXPOSE 3000
 
+# migrate deploy идемпотентен: применяет недостающие миграции,
+# если всё применено — ничего не делает.
+# DATABASE_URL в этом CMD берётся из docker-compose.prod.yml (реальный, не фиктивный).
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
