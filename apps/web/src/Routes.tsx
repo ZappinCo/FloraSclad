@@ -30,6 +30,8 @@ function Root() {
   );
 }
 
+const basename = import.meta.env.PROD ? '/FloraSclad' : '/';
+
 export const router = createBrowserRouter([
   {
     path: '/login',
@@ -58,4 +60,6 @@ export const router = createBrowserRouter([
     path: '*',
     element: <NotFoundPage />,
   },
-]);
+],
+  { basename }
+);

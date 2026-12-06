@@ -1,9 +1,10 @@
-const BASE = '/api';
+const BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const TOKEN_KEY = 'flora.token';
 
 interface HttpOptions extends RequestInit {
   token?: string | null;
 }
+
 
 export async function http<T>(path: string, init?: HttpOptions): Promise<T> {
   const { token: explicitToken, headers, ...rest } = init ?? {};

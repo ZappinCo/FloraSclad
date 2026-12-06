@@ -5,6 +5,13 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.enableCors({
+    origin: [
+      'https://zappinco.github.io/', // ваш фронтенд на GitHub Pages
+      'http://localhost:5173',             // для локальной разработки
+    ],
+    credentials: true,
+  });
 
   app.setGlobalPrefix('api');
   app.enableCors({ origin: true, credentials: true });
