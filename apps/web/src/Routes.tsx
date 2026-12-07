@@ -30,7 +30,7 @@ function Root() {
   );
 }
 
-const basename = import.meta.env.PROD ? '/FloraSclad' : '/';
+const basename = '/';
 
 export const router = createBrowserRouter([
   {

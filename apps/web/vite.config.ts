@@ -5,7 +5,7 @@ import path from 'node:path';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  base: process.env.NODE_ENV === 'production' ? '/FloraSclad/' : '/',
+  base: '/',
   resolve: {
     alias: {
       '@flora/shared': path.resolve(__dirname, '../../packages/shared/src'),

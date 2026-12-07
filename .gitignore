@@ -66,4 +66,5 @@ node_modules/.vite/
 # schema.prisma и migrations/ — коммитятся, это источник истины.
 # Но локальные dev-БД (если кто-то использует SQLite) — не нужны:
 *.db
-*.db-journal
+*.db-journal.env
+apps/api/.env
