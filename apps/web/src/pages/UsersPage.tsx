@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Navigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   KeyRound,
   Pencil,
   Plus,
-  Search,
   Shield,
   Trash2,
   Users as UsersIcon,
@@ -24,7 +23,6 @@ import {
 } from '../api/users';
 
 export function UsersPage() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user: me } = useAuth();
   const { data: users = [], isLoading } = useUsers();
@@ -244,7 +242,6 @@ function UserRow({
 // ============================================================
 // Модалка создания/редактирования
 // ============================================================
-
 function UserFormModal({
   mode,
   initial,
@@ -261,7 +258,6 @@ function UserFormModal({
   const [email, setEmail] = useState(initial?.email ?? '');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>(initial?.role ?? 'florist');
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isSelf = initial?.id === me?.id;
@@ -296,7 +292,10 @@ function UserFormModal({
   }
 
   return (
-    <Modal onClose={onClose} title={mode === 'create' ? 'Новый пользователь' : 'Редактирование'}>
+    <Modal
+      onClose={onClose}
+      title={mode === 'create' ? 'Новый пользователь' : 'Редактирование'}
+    >
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <label className="field">
           <span className="field-label">Имя</span>
@@ -305,7 +304,7 @@ function UserFormModal({
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            disabled={submitting}
+            disabled={mutation.isPending}
           />
         </label>
 
@@ -316,7 +315,7 @@ function UserFormModal({
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            disabled={mode === 'edit' || submitting}
+            disabled={mode === 'edit' || mutation.isPending}
             placeholder="mail@example.com"
           />
           {mode === 'edit' && (
@@ -332,7 +331,7 @@ function UserFormModal({
               type="text"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              disabled={submitting}
+              disabled={mutation.isPending}
               placeholder="Минимум 6 символов"
             />
             <small className="field-hint">
@@ -347,7 +346,7 @@ function UserFormModal({
             className="input input-select"
             value={role}
             onChange={(e) => setRole(e.target.value as UserRole)}
-            disabled={submitting || isSelf}
+            disabled={mutation.isPending || isSelf}
           >
             <option value="florist">{USER_ROLE_LABELS.florist}</option>
             <option value="admin">{USER_ROLE_LABELS.admin}</option>
@@ -370,16 +369,16 @@ function UserFormModal({
             type="button"
             className="button button-tertiary"
             onClick={onClose}
-            disabled={submitting}
+            disabled={mutation.isPending}
           >
             Отмена
           </button>
           <button
             type="submit"
             className="button button-primary"
-            disabled={submitting}
+            disabled={mutation.isPending}
           >
-            {submitting ? (
+            {mutation.isPending ? (
               <>
                 <span className="button-loader" /> Сохранение…
               </>

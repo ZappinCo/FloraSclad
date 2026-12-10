@@ -8,6 +8,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: 'danger' | 'primary';
   busy?: boolean;
+  error?: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -19,6 +20,7 @@ export function ConfirmDialog({
   cancelLabel = 'Отмена',
   variant = 'danger',
   busy = false,
+  error = null,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
@@ -60,6 +62,12 @@ export function ConfirmDialog({
 
         {description && (
           <div className="text-body-md text-text-secondary">{description}</div>
+        )}
+
+        {error && (
+          <div className="mt-3 rounded-xl bg-cancelled-bg px-3 py-2 text-body-sm text-cancelled-text">
+            {error}
+          </div>
         )}
 
         <div className="flex justify-end gap-2 pt-5">

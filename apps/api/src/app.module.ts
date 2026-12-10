@@ -7,6 +7,7 @@ import { DictionariesModule } from './dictionaries/dictionaries.module';
 import { ProductsModule } from './products/products.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { SuppliesModule } from './supplies/supplies.module';
+import { BouquetsModule } from './bouquets/bouquets.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -19,6 +20,7 @@ import { HealthController } from './health.controller';
     ProductsModule,
     UploadsModule,
     SuppliesModule,
+    BouquetsModule,
   ],
   controllers: [HealthController],
 })

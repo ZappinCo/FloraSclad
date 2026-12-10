@@ -8,6 +8,7 @@ import {
     Plus,
     Package,
     LogOut,
+    Sparkles,
 } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { AppIconName } from '../components/AppIcon';
@@ -109,6 +110,12 @@ export function MainPage() {
                         to="/supplies/new"
                         icon={<Package className="h-8 w-8 text-text-primary" strokeWidth={2} />}
                         label="Приемка"
+                        variant="beige"
+                    />
+                    <ActionCard
+                        to="/bouquets/new"
+                        icon={<Sparkles className="h-8 w-8 text-text-primary" strokeWidth={2} />}
+                        label="Собрать букет"
                         variant="beige"
                     />
                 </div>

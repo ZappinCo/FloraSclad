@@ -2,7 +2,7 @@ import { createBrowserRouter, Outlet } from 'react-router';
 import './index.css';
 import { StoragePage } from './pages/StoragePage';
 import { BottomNav, type BottomNavItem } from './components/BottomNav';
-import { Box, House, ShoppingCart, UserCog, Users } from 'lucide-react';
+import { Box, House, ShoppingCart, Sparkles, UserCog, Users } from 'lucide-react';
 import { ExamplePage } from './pages/ExamplePage';
 import { AddGoodPage } from './pages/AddGoodPage';
 import { EditGoodPage } from './pages/EditGoodPage';
@@ -19,6 +19,9 @@ import { SupplyDetailPage } from './pages/SupplyDetailPage';
 import { RequireAuth } from './auth/RequireAuth';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { useAuth } from './auth/AuthContext';
+import { BouquetsPage } from './pages/BouquetsPage';
+import { BouquetCreatePage } from './pages/BouquetCreatePage';
+import { BouquetDetailPage } from './pages/BouquetDetailPage';
 
 function Root() {
   const { user } = useAuth();
@@ -26,16 +29,17 @@ function Root() {
   const items: BottomNavItem[] = [
     { to: '/', label: 'Главная', icon: <House />, end: true },
     { to: '/orders', label: 'Заказы', icon: <ShoppingCart />, badge: 3 },
+    { to: '/bouquets', label: 'Букеты', icon: <Sparkles /> },          // ← новый
     { to: '/storage', label: 'Склад', icon: <Box /> },
     { to: '/clients', label: 'Клиенты', icon: <Users /> },
     ...(user?.role === 'admin'
       ? [
-          {
-            to: '/users',
-            label: 'Сотрудники',
-            icon: <UserCog />,
-          } as BottomNavItem,
-        ]
+        {
+          to: '/users',
+          label: 'Сотрудники',
+          icon: <UserCog />,
+        } as BottomNavItem,
+      ]
       : []),
   ];
 
@@ -72,6 +76,9 @@ export const router = createBrowserRouter([
           { path: 'supplies', element: <SuppliesPage /> },
           { path: 'supplies/new', element: <SupplyCreatePage /> },
           { path: 'supplies/:id', element: <SupplyDetailPage /> },
+          { path: 'bouquets', element: <BouquetsPage /> },
+          { path: 'bouquets/new', element: <BouquetCreatePage /> },
+          { path: 'bouquets/:id', element: <BouquetDetailPage /> },
         ],
       },
     ],

@@ -97,6 +97,16 @@ export class ProductsService {
   async remove(id: number): Promise<void> {
     const exists = await this.prisma.product.findUnique({ where: { id } });
     if (!exists) throw new NotFoundException('Товар не найден');
+
+    const inBouquets = await this.prisma.bouquetItem.count({
+      where: { productId: id },
+    });
+    if (inBouquets > 0) {
+      throw new BadRequestException(
+        `Товар используется в ${inBouquets} букете(ах). Удалите букеты или измените их состав.`,
+      );
+    }
+
     await this.prisma.product.delete({ where: { id } });
   }
 
