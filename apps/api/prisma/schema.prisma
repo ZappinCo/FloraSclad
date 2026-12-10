@@ -54,7 +54,7 @@ model Product {
   sizeId        Int?            @map("size_id")
   size          Size?           @relation(fields: [sizeId], references: [id])
   shelfLifeDays Int?            @map("shelf_life_days")
-  imageUrl      String?         @map("image_url")   // ← НОВОЕ
+  imageUrl      String?         @map("image_url")
   supplies      ProductSupply[]
   createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz
@@ -64,20 +64,37 @@ model Product {
   @@map("products")
 }
 
+model Supply {
+  id           Int             @id @default(autoincrement())
+  deliveryCost Decimal         @map("delivery_cost") @db.Decimal(10, 2)
+  receivedAt   DateTime        @default(now()) @map("received_at") @db.Timestamptz
+  note         String?
+  supplier     String?
+  createdById  Int?            @map("created_by_id")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  items        ProductSupply[]
+
+  @@map("supplies")
+}
+
 model ProductSupply {
-  id              Int      @id @default(autoincrement())
-  productId       Int      @map("product_id")
-  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  quantity        Int      // сколько пришло
-  quantityCurrent Int      @map("quantity_current") // сколько осталось
-  priceBuy        Decimal  @map("price_buy") @db.Decimal(10, 2)
-  priceSell       Decimal  @map("price_sell") @db.Decimal(10, 2)
-  coefficient     Decimal? @db.Decimal(4, 2)
-  expiryDate      DateTime? @map("expiry_date") @db.Date
-  receivedAt      DateTime @default(now()) @map("received_at") @db.Timestamptz
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id                  Int       @id @default(autoincrement())
+  productId           Int       @map("product_id")
+  product             Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplyId            Int?      @map("supply_id")
+  supply              Supply?   @relation(fields: [supplyId], references: [id], onDelete: SetNull)
+  quantity            Int
+  quantityCurrent     Int       @map("quantity_current")
+  priceBuy            Decimal   @map("price_buy") @db.Decimal(10, 2)
+  priceSell           Decimal   @map("price_sell") @db.Decimal(10, 2)
+  coefficient         Decimal?  @db.Decimal(4, 2)
+  deliveryCostPerUnit Decimal?  @map("delivery_cost_per_unit") @db.Decimal(10, 2)
+  expiryDate          DateTime? @map("expiry_date") @db.Date
+  receivedAt          DateTime  @default(now()) @map("received_at") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([productId])
+  @@index([supplyId])
   @@index([expiryDate])
   @@map("product_supplies")
 }

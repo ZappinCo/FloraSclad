@@ -1,23 +1,23 @@
 // src/pages/GoodDetailPage.tsx
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronLeft,
-  MoreHorizontal,
-  Tag,
-  Coins,
-  Package,
+  AlertTriangle,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
-  AlertTriangle,
+  Coins,
+  History,
+  MinusCircle,
+  Package,
   Pencil,
   PlusCircle,
-  MinusCircle,
-  History,
-  ChevronRight,
-  Image as ImageIcon,
+  Tag,
+  Trash2,
 } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
 import {
   GOODS_TYPE_LABELS,
   daysUntilExpiry,
@@ -25,7 +25,8 @@ import {
   type GoodItem,
   type Supply,
 } from '@flora/shared';
-import { fetchProduct } from '../api/products';
+import { fetchProduct, deleteProduct } from '../api/products';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 export function GoodDetailPage() {
   const navigate = useNavigate();
@@ -70,38 +71,72 @@ export function GoodDetailPage() {
 
 function GoodDetail({ item }: { item: GoodItem }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteProduct(item.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.removeQueries({ queryKey: ['product', item.id] });
+      navigate('/storage', { replace: true });
+    },
+    onError: (err: Error) => {
+      setDeleteError(err.message || 'Не удалось удалить товар');
+    },
+  });
 
   const showFlowerInfo = item.type === 'flowers' || item.type === 'grass';
 
-  // Партии с остатком — в порядке from API (receivedAt ASC = сначала старые)
   const availableSupplies = item.supplies.filter((s) => s.quantityCurrent > 0);
   const activeSupplyId = availableSupplies[0]?.id;
   const nextSupplyId = availableSupplies[1]?.id;
 
-  // Текущая цена — активной партии; если всё пусто — последней известной
   const activeSupply: Supply | undefined =
-    availableSupplies[0] ??
-    item.supplies[item.supplies.length - 1];
+    availableSupplies[0] ?? item.supplies[item.supplies.length - 1];
   const currentPrice = activeSupply?.priceSell ?? 0;
 
   return (
     <main className="mx-auto max-w-md p-5 pb-24 flex flex-col gap-6">
       {/* ================= Header ================= */}
       <header className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => navigate(-1)}
-            className="p-1 -ml-1 text-text-primary hover:bg-surface rounded-full transition-colors"
+            className="shrink-0 p-1 -ml-1 text-text-primary hover:bg-surface rounded-full transition-colors"
+            aria-label="Назад"
           >
             <ChevronLeft className="h-6 w-6" />
           </button>
-          <h1 className="text-heading-1 text-text-primary tracking-tight">
+          <h1 className="text-heading-1 text-text-primary tracking-tight truncate">
             {item.name}
           </h1>
         </div>
-        <button className="p-1 text-text-primary hover:bg-surface rounded-full transition-colors">
-          <MoreHorizontal className="h-6 w-6" />
-        </button>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            onClick={() => navigate(`/editgood/${item.id}`)}
+            className="p-2 text-text-primary hover:bg-surface rounded-full transition-colors"
+            aria-label="Редактировать товар"
+            title="Редактировать товар"
+          >
+            <Pencil className="h-5 w-5" />
+          </button>
+
+          <button
+            onClick={() => {
+              setDeleteError(null);
+              setConfirmDelete(true);
+            }}
+            className="p-2 text-text-secondary hover:bg-cancelled-bg hover:text-cancelled-text rounded-full transition-colors"
+            aria-label="Удалить товар"
+            title="Удалить товар"
+          >
+            <Trash2 className="h-5 w-5" />
+          </button>
+        </div>
       </header>
 
       {/* ================= Info ================= */}
@@ -112,11 +147,10 @@ function GoodDetail({ item }: { item: GoodItem }) {
               src={item.imageUrl}
               alt={item.name}
               className="h-full w-full object-cover"
-              loading="lazy"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-text-tertiary">
-              <ImageIcon className="h-6 w-6" />
+              <Package className="h-10 w-10" />
             </div>
           )}
         </div>
@@ -208,14 +242,21 @@ function GoodDetail({ item }: { item: GoodItem }) {
         <button
           className="button button-primary w-full py-3.5 rounded-xl text-button"
           disabled={item.supplies.length === 0}
-          title="Переоценка станет доступна после приёмки"
+          title={
+            item.supplies.length === 0
+              ? 'Переоценка станет доступна после приёмки'
+              : undefined
+          }
         >
           <Pencil className="h-5 w-5" />
           Переоценить товар
         </button>
 
         <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-background">
-          <button className="flex items-center justify-between p-4 text-body-md text-text-primary hover:bg-surface transition-colors">
+          <button
+            onClick={() => navigate(`/supplies/new?productId=${item.id}`)}
+            className="flex items-center justify-between p-4 text-body-md text-text-primary hover:bg-surface transition-colors"
+          >
             <span className="flex items-center gap-3">
               <PlusCircle className="h-5 w-5 text-text-secondary" />
               Добавить поставку
@@ -226,6 +267,9 @@ function GoodDetail({ item }: { item: GoodItem }) {
           <button
             className="flex items-center justify-between p-4 text-body-md text-text-primary hover:bg-surface transition-colors disabled:cursor-not-allowed disabled:text-text-disabled"
             disabled={item.totalQuantity === 0}
+            title={
+              item.totalQuantity === 0 ? 'На складе нет остатка' : undefined
+            }
           >
             <span className="flex items-center gap-3">
               <MinusCircle className="h-5 w-5 text-text-secondary" />
@@ -243,6 +287,36 @@ function GoodDetail({ item }: { item: GoodItem }) {
           </button>
         </div>
       </section>
+
+      {/* ================= Delete confirm ================= */}
+      {confirmDelete && (
+        <ConfirmDialog
+          title="Удалить товар?"
+          description={
+            <>
+              Товар <strong>{item.name}</strong> и все его партии
+              ({item.supplies.length} шт.) будут удалены безвозвратно.
+              {item.totalQuantity > 0 && (
+                <>
+                  <br />
+                  <span className="text-cancelled-text">
+                    На складе осталось {item.totalQuantity} шт.
+                  </span>
+                </>
+              )}
+            </>
+          }
+          confirmLabel="Удалить"
+          variant="danger"
+          busy={deleteMutation.isPending}
+          error={deleteError}
+          onConfirm={() => deleteMutation.mutate()}
+          onClose={() => {
+            setConfirmDelete(false);
+            setDeleteError(null);
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -266,10 +340,10 @@ function BatchCard({
 }) {
   return (
     <div
-      className={`rounded-xl border p-4 flex flex-col gap-3 ${isActive ? 'border-brand' : 'border-border'
-        } ${isEmpty ? 'opacity-60' : ''}`}
+      className={`rounded-xl border p-4 flex flex-col gap-3 ${
+        isActive ? 'border-brand' : 'border-border'
+      } ${isEmpty ? 'opacity-60' : ''}`}
     >
-      {/* Шапка партии */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2 text-text-primary text-body-md font-semibold">
           <Calendar className="h-4 w-4 text-text-secondary" />
@@ -303,7 +377,6 @@ function BatchCard({
 
       <hr className="border-border/60" />
 
-      {/* Данные партии */}
       <div className="flex flex-col gap-2.5">
         <Row
           icon={<Package className="h-4 w-4" />}
@@ -404,7 +477,7 @@ function ExpiryBadge({
 }
 
 // ============================================================
-// Хелперы форматирования
+// Хелперы
 // ============================================================
 
 function formatMoney(value: number): string {

@@ -71,7 +71,7 @@ export class ProductsController {
 
   @Delete(':id')
   @UseGuards(RolesGuard)
-  @Roles('admin')  // удаление товара — только админ
+  @Roles('admin', 'florist') 
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.products.remove(id);

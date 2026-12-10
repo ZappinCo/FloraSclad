@@ -44,7 +44,7 @@ export function StoragePage() {
       {/* <div className="badge badge-completed badge-lg text-text-primary"><Box /> Через приемку добавляются новые поставки </div> */}
       <div className="grid grid-cols-3 gap-3 overflow-hidden">
         <ActionCard
-          to="/supplies/new"
+          to="/supplies"
           icon={<Van className="h-8 w-8 text-text-primary" strokeWidth={2} />}
           label="Поставки"
           variant="green"

@@ -15,6 +15,7 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
   app.enableCors({ origin: true, credentials: true });
+  console.log('DATABASE_URL:', process.env.DATABASE_URL);
 
   // Раздаём /uploads/* из папки uploads/.
   // ВАЖНО: setGlobalPrefix('api') к статике НЕ применяется — путь будет /uploads/xxx,

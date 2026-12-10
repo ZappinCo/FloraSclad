@@ -3,10 +3,11 @@ import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
-import { HealthController } from './health.controller';
-import { ProductsModule } from './products/products.module';
 import { DictionariesModule } from './dictionaries/dictionaries.module';
+import { ProductsModule } from './products/products.module';
 import { UploadsModule } from './uploads/uploads.module';
+import { SuppliesModule } from './supplies/supplies.module';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -17,7 +18,8 @@ import { UploadsModule } from './uploads/uploads.module';
     DictionariesModule,
     ProductsModule,
     UploadsModule,
+    SuppliesModule,
   ],
   controllers: [HealthController],
 })
-export class AppModule { }
+export class AppModule {}

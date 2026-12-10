@@ -2,26 +2,43 @@ import { createBrowserRouter, Outlet } from 'react-router';
 import './index.css';
 import { StoragePage } from './pages/StoragePage';
 import { BottomNav, type BottomNavItem } from './components/BottomNav';
-import { Box, House, ShoppingCart, Users } from 'lucide-react';
+import { Box, House, ShoppingCart, UserCog, Users } from 'lucide-react';
 import { ExamplePage } from './pages/ExamplePage';
 import { AddGoodPage } from './pages/AddGoodPage';
+import { EditGoodPage } from './pages/EditGoodPage';
 import { MainPage } from './pages/MainPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { GoodDetailPage } from './pages/GoodDetailPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
 import { LoginPage } from './pages/LoginPage';
+import { UsersPage } from './pages/UsersPage';
+import { SuppliesPage } from './pages/SuppliesPage';
+import { SupplyCreatePage } from './pages/SupplyCreatePage';
+import { SupplyDetailPage } from './pages/SupplyDetailPage';
 import { RequireAuth } from './auth/RequireAuth';
 import { NotFoundPage } from './pages/NotFoundPage';
-
-const items: BottomNavItem[] = [
-  { to: '/', label: 'Главная', icon: <House />, end: true },
-  { to: '/orders', label: 'Заказы', icon: <ShoppingCart />, badge: 3 },
-  { to: '/storage', label: 'Склад', icon: <Box /> },
-  { to: '/clients', label: 'Клиенты', icon: <Users /> },
-];
+import { useAuth } from './auth/AuthContext';
 
 function Root() {
+  const { user } = useAuth();
+
+  const items: BottomNavItem[] = [
+    { to: '/', label: 'Главная', icon: <House />, end: true },
+    { to: '/orders', label: 'Заказы', icon: <ShoppingCart />, badge: 3 },
+    { to: '/storage', label: 'Склад', icon: <Box /> },
+    { to: '/clients', label: 'Клиенты', icon: <Users /> },
+    ...(user?.role === 'admin'
+      ? [
+          {
+            to: '/users',
+            label: 'Сотрудники',
+            icon: <UserCog />,
+          } as BottomNavItem,
+        ]
+      : []),
+  ];
+
   return (
     <div className="pb-20">
       <Outlet />
@@ -29,8 +46,6 @@ function Root() {
     </div>
   );
 }
-
-const basename = '/';
 
 export const router = createBrowserRouter([
   {
@@ -47,11 +62,16 @@ export const router = createBrowserRouter([
           { index: true, element: <MainPage /> },
           { path: 'storage', element: <StoragePage /> },
           { path: 'addgood', element: <AddGoodPage /> },
+          { path: 'editgood/:id', element: <EditGoodPage /> },
           { path: 'orders', element: <OrdersPage /> },
           { path: 'example', element: <ExamplePage /> },
           { path: 'detailgood/:id', element: <GoodDetailPage /> },
           { path: 'clients', element: <ClientsPage /> },
           { path: 'client', element: <ClientDetailPage /> },
+          { path: 'users', element: <UsersPage /> },
+          { path: 'supplies', element: <SuppliesPage /> },
+          { path: 'supplies/new', element: <SupplyCreatePage /> },
+          { path: 'supplies/:id', element: <SupplyDetailPage /> },
         ],
       },
     ],
@@ -60,6 +80,4 @@ export const router = createBrowserRouter([
     path: '*',
     element: <NotFoundPage />,
   },
-],
-  { basename }
-);
+]);

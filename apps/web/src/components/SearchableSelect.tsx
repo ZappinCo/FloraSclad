@@ -12,13 +12,7 @@ interface SearchableSelectProps {
   value: string;
   onChange: (value: string) => void;
   searchable?: boolean;
-  /** Разрешить автоматическое создание элемента, если его нет в списке */
   creatable?: boolean;
-  /**
-   * Колбэк создания. Должен вернуть value нового элемента (id).
-   * Может быть async — пока идёт Promise, компонент показывает введённый
-   * текст как pendingLabel и лоадер.
-   */
   onCreate?: (label: string) => string | void | Promise<string | void>;
   placeholder?: string;
   error?: string;
@@ -46,6 +40,13 @@ export function SearchableSelect({
 
   const selectedOption = options.find((opt) => opt.value === value);
 
+  // Селект закрывается при любом изменении value (в т.ч. программном)
+  useEffect(() => {
+    setIsOpen(false);
+    setQuery('');
+    setPendingLabel('');
+  }, [value]);
+
   // Если выбранная опция появилась — сбрасываем pendingLabel
   useEffect(() => {
     if (selectedOption) setPendingLabel('');
@@ -54,8 +55,8 @@ export function SearchableSelect({
   const filteredOptions =
     searchable && query
       ? options.filter((opt) =>
-        opt.label.toLowerCase().includes(query.toLowerCase()),
-      )
+          opt.label.toLowerCase().includes(query.toLowerCase()),
+        )
       : options;
 
   const displayValue = selectedOption?.label ?? pendingLabel;
@@ -80,12 +81,10 @@ export function SearchableSelect({
     }
 
     if (!creatable || !onCreate) {
-      // Ничего не нашли, создавать нельзя — просто закрываем без изменений
       setQuery('');
       return;
     }
 
-    // Показываем введённый текст и лоадер, пока создаётся
     setPendingLabel(trimmedQuery);
     setCreating(true);
     setCreateError(null);
@@ -94,16 +93,14 @@ export function SearchableSelect({
     try {
       const result = onCreate(trimmedQuery);
       const resolved = result instanceof Promise ? await result : result;
-
-      // typeof сужает string | void до string
       if (typeof resolved === 'string' && resolved.length > 0) {
         onChange(resolved);
       } else {
-        // onCreate вернул void — откатываем отображение
         setPendingLabel('');
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Не удалось создать';
+      const message =
+        err instanceof Error ? err.message : 'Не удалось создать';
       setCreateError(message);
       setPendingLabel('');
     } finally {
@@ -206,6 +203,9 @@ export function SearchableSelect({
                     ]
                       .filter(Boolean)
                       .join(' ')}
+                    // mousedown+preventDefault: фокус не уйдёт с input,
+                    // клик отработает как обычно, но не будет blur
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleSelect(option.value)}
                   >
                     <span className="flex-1">{option.label}</span>
