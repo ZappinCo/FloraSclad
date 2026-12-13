@@ -119,7 +119,16 @@ else
     exit 1
   fi
 
-  if ! pg_restore --list "$BACKUP_FILE" >/dev/null 2>&1; then
+  # Проверка формата по magic-байтам (без внешних утилит)
+  if ! head -c 5 "$BACKUP_FILE" | grep -q '^PGDMP$'; then
+    red "❌ Файл не является pg_dump custom-format: $BACKUP_FILE"
+    exit 1
+  fi
+
+  # Проверка целостности через pg_restore ВНУТРИ контейнера db
+  # (версия pg_restore должна совпадать с версией pg_dump)
+  if ! docker compose -f "$COMPOSE_FILE" exec -T db \
+      pg_restore --list < "$BACKUP_FILE" >/dev/null 2>&1; then
     red "❌ Бэкап повреждён: $BACKUP_FILE"
     exit 1
   fi
