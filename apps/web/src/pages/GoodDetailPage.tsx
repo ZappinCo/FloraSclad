@@ -1,4 +1,3 @@
-// src/pages/GoodDetailPage.tsx
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,12 +10,11 @@ import {
   Clock,
   Coins,
   History,
-  MinusCircle,
   Package,
   Pencil,
-  PlusCircle,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   GOODS_TYPE_LABELS,
@@ -25,7 +23,7 @@ import {
   type GoodItem,
   type Supply,
 } from '@flora/shared';
-import { fetchProduct, deleteProduct } from '../api/products';
+import { fetchProduct, deleteProduct, updateSupplyPrice } from '../api/products';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 
 export function GoodDetailPage() {
@@ -75,6 +73,7 @@ function GoodDetail({ item }: { item: GoodItem }) {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [repriceSupply, setRepriceSupply] = useState<Supply | null>(null);
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteProduct(item.id),
@@ -90,7 +89,9 @@ function GoodDetail({ item }: { item: GoodItem }) {
 
   const showFlowerInfo = item.type === 'flowers' || item.type === 'grass';
 
-  const availableSupplies = item.supplies.filter((s) => s.quantityCurrent > 0);
+  const availableSupplies = item.supplies.filter(
+    (s) => s.quantityCurrent > 0,
+  );
   const activeSupplyId = availableSupplies[0]?.id;
   const nextSupplyId = availableSupplies[1]?.id;
 
@@ -100,7 +101,6 @@ function GoodDetail({ item }: { item: GoodItem }) {
 
   return (
     <main className="mx-auto max-w-md p-5 pb-24 flex flex-col gap-6">
-      {/* ================= Header ================= */}
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -139,7 +139,6 @@ function GoodDetail({ item }: { item: GoodItem }) {
         </div>
       </header>
 
-      {/* ================= Info ================= */}
       <section className="flex gap-4">
         <div className="h-28 w-28 shrink-0 overflow-hidden rounded-xl bg-surface">
           {item.imageUrl ? (
@@ -179,7 +178,6 @@ function GoodDetail({ item }: { item: GoodItem }) {
         </div>
       </section>
 
-      {/* ================= Stats ================= */}
       <section className="bg-brand-light rounded-2xl p-4 flex divide-x divide-brand-secondary/20">
         <div className="flex-1 flex flex-col gap-1 items-start px-2">
           <div className="flex items-center gap-1.5 text-body-sm text-text-secondary">
@@ -201,7 +199,6 @@ function GoodDetail({ item }: { item: GoodItem }) {
         </div>
       </section>
 
-      {/* ================= Batches ================= */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-heading-2 text-text-primary">Партии товара</h2>
@@ -237,48 +234,26 @@ function GoodDetail({ item }: { item: GoodItem }) {
         )}
       </section>
 
-      {/* ================= Actions ================= */}
       <section className="flex flex-col gap-4 mt-2">
         <button
-          className="button button-primary w-full py-3.5 rounded-xl text-button"
-          disabled={item.supplies.length === 0}
+          className="button button-primary w-full py-3.5 rounded-xl text-button disabled:opacity-50"
+          disabled={!activeSupply || activeSupply.quantityCurrent === 0}
+          onClick={() => activeSupply && setRepriceSupply(activeSupply)}
           title={
-            item.supplies.length === 0
-              ? 'Переоценка станет доступна после приёмки'
+            !activeSupply || activeSupply.quantityCurrent === 0
+              ? 'Нет активной партии для переоценки'
               : undefined
           }
         >
           <Pencil className="h-5 w-5" />
-          Переоценить товар
+          Переоценить активную партию
         </button>
 
         <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-background">
           <button
-            onClick={() => navigate(`/supplies/new?productId=${item.id}`)}
+            onClick={() => navigate(`/detailgood/${item.id}/movements`)}
             className="flex items-center justify-between p-4 text-body-md text-text-primary hover:bg-surface transition-colors"
           >
-            <span className="flex items-center gap-3">
-              <PlusCircle className="h-5 w-5 text-text-secondary" />
-              Добавить поставку
-            </span>
-            <ChevronRight className="h-5 w-5 text-text-tertiary" />
-          </button>
-
-          <button
-            className="flex items-center justify-between p-4 text-body-md text-text-primary hover:bg-surface transition-colors disabled:cursor-not-allowed disabled:text-text-disabled"
-            disabled={item.totalQuantity === 0}
-            title={
-              item.totalQuantity === 0 ? 'На складе нет остатка' : undefined
-            }
-          >
-            <span className="flex items-center gap-3">
-              <MinusCircle className="h-5 w-5 text-text-secondary" />
-              Списать товар
-            </span>
-            <ChevronRight className="h-5 w-5 text-text-tertiary" />
-          </button>
-
-          <button className="flex items-center justify-between p-4 text-body-md text-text-primary hover:bg-surface transition-colors">
             <span className="flex items-center gap-3">
               <History className="h-5 w-5 text-text-secondary" />
               История движения
@@ -288,7 +263,6 @@ function GoodDetail({ item }: { item: GoodItem }) {
         </div>
       </section>
 
-      {/* ================= Delete confirm ================= */}
       {confirmDelete && (
         <ConfirmDialog
           title="Удалить товар?"
@@ -317,12 +291,159 @@ function GoodDetail({ item }: { item: GoodItem }) {
           }}
         />
       )}
+
+      {repriceSupply && (
+        <RepriceSupplyModal
+          productId={item.id}
+          supply={repriceSupply}
+          onClose={() => setRepriceSupply(null)}
+        />
+      )}
     </main>
   );
 }
 
 // ============================================================
-// Карточка партии
+// Модалка переоценки партии
+// ============================================================
+
+function RepriceSupplyModal({
+  productId,
+  supply,
+  onClose,
+}: {
+  productId: number;
+  supply: Supply;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [priceSell, setPriceSell] = useState(String(supply.priceSell));
+  const [error, setError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      updateSupplyPrice(productId, supply.id, {
+        priceSell: Number(priceSell),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['product', productId] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({
+        queryKey: ['product', productId, 'movements'],
+      });
+      onClose();
+    },
+    onError: (err: Error) => setError(err.message),
+  });
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const num = Number(priceSell);
+    if (isNaN(num) || num < 0) {
+      return setError('Введите положительное число');
+    }
+    mutation.mutate();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !mutation.isPending) onClose();
+      }}
+    >
+      <div className="w-full max-w-md rounded-t-2xl bg-background p-6 shadow-xl sm:rounded-2xl">
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <h2 className="text-heading-2 text-text-primary">
+            Переоценка партии
+          </h2>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1 text-text-secondary hover:bg-surface"
+            disabled={mutation.isPending}
+            aria-label="Закрыть"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="mb-4 text-body-sm text-text-secondary">
+          Партия от{' '}
+          {new Date(supply.receivedAt).toLocaleDateString('ru-RU', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })}
+          {' • '}
+          остаток {supply.quantityCurrent} шт
+          {supply.priceBuy > 0 && ` • закупка ${supply.priceBuy} ₽`}
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <label className="field">
+            <span className="field-label">Новая цена продажи, ₽</span>
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="0.01"
+              value={priceSell}
+              onChange={(e) => setPriceSell(e.target.value)}
+              autoFocus
+              disabled={mutation.isPending}
+            />
+            {supply.priceBuy > 0 && (
+              <small className="field-hint">
+                Закупочная: {supply.priceBuy} ₽ • Наценка:{' '}
+                {supply.priceBuy > 0
+                  ? (
+                      (Number(priceSell) / supply.priceBuy) *
+                      100
+                    ).toFixed(1)
+                  : '—'}
+                %
+              </small>
+            )}
+          </label>
+
+          {error && (
+            <div className="rounded-xl bg-cancelled-bg px-3 py-2 text-body-sm text-cancelled-text">
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              className="button button-tertiary"
+              onClick={onClose}
+              disabled={mutation.isPending}
+            >
+              Отмена
+            </button>
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={mutation.isPending}
+            >
+              {mutation.isPending ? (
+                <>
+                  <span className="button-loader" /> Сохранение…
+                </>
+              ) : (
+                'Сохранить'
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// Карточка партии (без изменений)
 // ============================================================
 
 function BatchCard({
@@ -475,10 +596,6 @@ function ExpiryBadge({
   }
   return <span className="font-medium text-text-primary">{formatted}</span>;
 }
-
-// ============================================================
-// Хелперы
-// ============================================================
 
 function formatMoney(value: number): string {
   return value.toLocaleString('ru-RU', {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import type { Client, CreateClientDto, UpdateClientDto } from '@flora/shared';
+import type { Client, CreateClientDto } from '@flora/shared';
 import { createClient, updateClient } from '../api/clients';
 
 interface Props {
@@ -21,7 +21,7 @@ export function ClientFormModal({ mode, initial, onClose, onSaved }: Props) {
 
   const mutation = useMutation({
     mutationFn: () => {
-      const dto: CreateClientDto | UpdateClientDto = {
+      const dto: CreateClientDto = {
         name: name.trim(),
         phone: phone.trim() || null,
         address: address.trim() || null,

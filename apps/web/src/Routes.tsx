@@ -26,6 +26,9 @@ import { RequireAuth } from './auth/RequireAuth';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { useAuth } from './auth/AuthContext';
 import { useOrdersDashboard } from './hooks/useOrders';
+import { InventoriesPage } from './pages/InventoriesPage';
+import { InventoryPage } from './pages/InventoryPage';
+import { MovementHistoryPage } from './pages/MovementHistoryPage';
 
 function Root() {
   const { user } = useAuth();
@@ -94,6 +97,9 @@ export const router = createBrowserRouter([
           { path: 'bouquets', element: <BouquetsPage /> },
           { path: 'bouquets/new', element: <BouquetCreatePage /> },
           { path: 'bouquets/:id', element: <BouquetDetailPage /> },
+          { path: 'inventories', element: <InventoriesPage /> },
+          { path: 'inventories/:id', element: <InventoryPage /> },
+          { path: 'detailgood/:id/movements', element: <MovementHistoryPage /> },
         ],
       },
     ],

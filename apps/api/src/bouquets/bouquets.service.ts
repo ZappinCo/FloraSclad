@@ -14,6 +14,10 @@ import type {
 export class BouquetsService {
   constructor(private prisma: PrismaService) {}
 
+  // ============================================================
+  // Чтение
+  // ============================================================
+
   async findAll(): Promise<BouquetDocument[]> {
     const rows = await this.prisma.bouquet.findMany({
       include: { items: { orderBy: { id: 'asc' } } },
@@ -32,7 +36,7 @@ export class BouquetsService {
   }
 
   // ============================================================
-  // Сборка: списывает товары со склада по FEFO
+  // Сборка: FEFO-списание с allocation + логирование продажи
   // ============================================================
 
   async create(
@@ -43,7 +47,6 @@ export class BouquetsService {
       ...new Set(dto.items.map((i) => Number(i.productId))),
     ];
 
-    // Товары + все доступные партии, FEFO order (expiryDate asc, receivedAt asc)
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds } },
       include: {
@@ -60,7 +63,7 @@ export class BouquetsService {
 
     const productMap = new Map(products.map((p) => [p.id, p]));
 
-    // Проверка: хватает ли остатка по каждому товару
+    // Проверка остатков
     for (const item of dto.items) {
       const p = productMap.get(item.productId)!;
       const available = p.supplies.reduce(
@@ -74,7 +77,6 @@ export class BouquetsService {
       }
     }
 
-    // Транзакция: списание FEFO + создание букета с allocations
     const row = await this.prisma.$transaction(async (tx) => {
       const bouquet = await tx.bouquet.create({
         data: {
@@ -89,7 +91,6 @@ export class BouquetsService {
         const p = productMap.get(item.productId)!;
 
         // Цена snapshot — из самой свежей по receivedAt непустой партии
-        // (то же, что видит пользователь в UI)
         const priceSupply =
           [...p.supplies].sort(
             (a, b) => b.receivedAt.getTime() - a.receivedAt.getTime(),
@@ -106,7 +107,7 @@ export class BouquetsService {
           },
         });
 
-        // FEFO-списание с созданием allocations
+        // FEFO-списание + allocation + stockMovement
         let remaining = item.quantity;
         for (const supply of p.supplies) {
           if (remaining <= 0) break;
@@ -125,14 +126,25 @@ export class BouquetsService {
             },
           });
 
-          // Обновляем в памяти, чтобы следующая итерация (если понадобится
-          // в этой же транзакции ещё раз тот же товар) видела актуальный остаток
+          // Логирование продажи
+          await tx.stockMovement.create({
+            data: {
+              productId: item.productId,
+              supplyId: supply.id,
+              type: 'sale',
+              quantity: -take,
+              priceBuy: supply.priceBuy,
+              priceSell: supply.priceSell,
+              reason: `Букет «${dto.name}»`,
+              userId,
+            },
+          });
+
           supply.quantityCurrent -= take;
           remaining -= take;
         }
 
         if (remaining > 0) {
-          // Теоретически недостижимо — проверка выше. Но на всякий случай.
           throw new BadRequestException(
             `Не удалось списать «${p.name}»: не хватило остатка`,
           );
@@ -150,7 +162,7 @@ export class BouquetsService {
   }
 
   // ============================================================
-  // Разбор: возвращает товары на склад в те же партии
+  // Разбор: возврат в те же партии
   // ============================================================
 
   async disassemble(id: number): Promise<BouquetDocument> {
@@ -166,17 +178,34 @@ export class BouquetsService {
     }
 
     const row = await this.prisma.$transaction(async (tx) => {
-      // Возвращаем товары в исходные партии
       for (const item of bouquet.items) {
         for (const alloc of item.allocations) {
           await tx.productSupply.update({
             where: { id: alloc.supplyId },
             data: { quantityCurrent: { increment: alloc.quantity } },
           });
+
+          // Логирование возврата как receipt (или отдельный тип?)
+          // Используем receipt с понятным reason
+          const supply = await tx.productSupply.findUnique({
+            where: { id: alloc.supplyId },
+          });
+          if (supply) {
+            await tx.stockMovement.create({
+              data: {
+                productId: item.productId,
+                supplyId: alloc.supplyId,
+                type: 'receipt',
+                quantity: alloc.quantity,
+                priceBuy: supply.priceBuy,
+                priceSell: supply.priceSell,
+                reason: `Разбор букета «${bouquet.name}»`,
+              },
+            });
+          }
         }
       }
 
-      // Помечаем разобранным
       await tx.bouquet.update({
         where: { id },
         data: { disassembledAt: new Date() },

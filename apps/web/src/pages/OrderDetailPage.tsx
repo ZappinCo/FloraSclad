@@ -8,7 +8,6 @@ import {
   MapPin,
   Pencil,
   Phone,
-  ShoppingCart,
   Trash2,
   Truck,
   Undo2,

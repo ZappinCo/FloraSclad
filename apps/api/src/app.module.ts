@@ -13,6 +13,8 @@ import { OrdersModule } from './orders/orders.module';
 import { ClientsModule } from './clients/clients.module';
 import { ClientLinkTypesModule } from './client-link-types/client-link-types.module';
 import { HealthController } from './health.controller';
+import { InventoriesModule } from './inventories/inventories.module';
+import { InventoryGroupsModule } from './inventory-groups/inventory-groups.module';
 
 @Module({
   imports: [
@@ -29,7 +31,9 @@ import { HealthController } from './health.controller';
     OrdersModule,
     ClientsModule,
     ClientLinkTypesModule,
+    InventoriesModule,
+    InventoryGroupsModule,
   ],
   controllers: [HealthController],
 })
-export class AppModule {}
+export class AppModule { }

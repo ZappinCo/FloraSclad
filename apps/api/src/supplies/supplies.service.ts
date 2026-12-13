@@ -14,6 +14,10 @@ import type {
 export class SuppliesService {
   constructor(private prisma: PrismaService) {}
 
+  // ============================================================
+  // Чтение
+  // ============================================================
+
   async findAll(): Promise<SupplyDocument[]> {
     const rows = await this.prisma.supply.findMany({
       include: {
@@ -41,12 +45,18 @@ export class SuppliesService {
     return this.map(row);
   }
 
+  // ============================================================
+  // Создание: документ + партии + логирование движений
+  // ============================================================
+
   async create(
     dto: CreateSupplyDocumentDto,
     userId: number,
   ): Promise<SupplyDocument> {
     // 1. Проверить, что все товары существуют
-    const productIds = [...new Set(dto.items.map((i) => i.productId))];
+    const productIds: number[] = [
+      ...new Set(dto.items.map((i) => Number(i.productId))),
+    ];
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds } },
       select: { id: true, shelfLifeDays: true },
@@ -56,7 +66,7 @@ export class SuppliesService {
     }
     const productMap = new Map(products.map((p) => [p.id, p]));
 
-    // 2. Общая стоимость товаров (для распределения доставки)
+    // 2. Общая стоимость товаров для распределения доставки
     const totalItemsCost = dto.items.reduce(
       (sum, i) => sum + i.quantity * i.basePriceBuy,
       0,
@@ -68,7 +78,7 @@ export class SuppliesService {
       );
     }
 
-    // 3. Транзакция: документ поставки + партии
+    // 3. Транзакция
     const receivedAt = dto.receivedAt ? new Date(dto.receivedAt) : new Date();
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -83,16 +93,18 @@ export class SuppliesService {
       });
 
       for (const item of dto.items) {
-        // Доля доставки для позиции
+        // Доля доставки на единицу
         const subtotal = item.quantity * item.basePriceBuy;
         const deliveryShare =
           totalItemsCost > 0
             ? (dto.deliveryCost * subtotal) / totalItemsCost
             : 0;
         const deliveryCostPerUnit = round2(deliveryShare / item.quantity);
-        const finalPriceBuy = round2(item.basePriceBuy + deliveryCostPerUnit);
+        const finalPriceBuy = round2(
+          item.basePriceBuy + deliveryCostPerUnit,
+        );
 
-        // Срок годности: явно или авторасчёт из shelfLifeDays
+        // Срок годности: явно или авторасчёт
         const product = productMap.get(item.productId)!;
         let expiryDate: Date | null = null;
         if (item.expiryDate) {
@@ -105,7 +117,7 @@ export class SuppliesService {
           );
         }
 
-        await tx.productSupply.create({
+        const createdSupply = await tx.productSupply.create({
           data: {
             productId: item.productId,
             supplyId: supply.id,
@@ -117,6 +129,21 @@ export class SuppliesService {
             deliveryCostPerUnit,
             expiryDate,
             receivedAt,
+          },
+        });
+
+        // Логирование прихода
+        await tx.stockMovement.create({
+          data: {
+            productId: item.productId,
+            supplyId: createdSupply.id,
+            type: 'receipt',
+            quantity: item.quantity,
+            priceBuy: finalPriceBuy,
+            priceSell: item.priceSell,
+            reason: dto.supplier
+              ? `Поставка от ${dto.supplier}`
+              : 'Поставка',
           },
         });
       }
@@ -135,6 +162,10 @@ export class SuppliesService {
 
     return this.map(result);
   }
+
+  // ============================================================
+  // Маппинг
+  // ============================================================
 
   private map(row: any): SupplyDocument {
     const items: SupplyDocumentItem[] = row.items.map((i: any) => {

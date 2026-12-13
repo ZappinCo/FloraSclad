@@ -35,7 +35,7 @@ import type {
 @Controller('products')
 @UseGuards(JwtAuthGuard)
 export class ProductsController {
-  constructor(private products: ProductsService) {}
+  constructor(private products: ProductsService) { }
 
   @Get()
   findAll(
@@ -45,6 +45,11 @@ export class ProductsController {
     return this.products.findAll(type, q);
   }
 
+  @Get(':id/movements')
+  getMovements(@Param('id', ParseIntPipe) id: number) {
+    return this.products.getMovements(id);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.products.findOne(id);
@@ -52,7 +57,7 @@ export class ProductsController {
 
   @Post()
   @UseGuards(RolesGuard)
-  @Roles('admin', 'florist') 
+  @Roles('admin', 'florist')
   create(
     @Body(new ZodValidationPipe(CreateProductSchema)) body: CreateProductDto,
   ) {
@@ -71,7 +76,7 @@ export class ProductsController {
 
   @Delete(':id')
   @UseGuards(RolesGuard)
-  @Roles('admin', 'florist') 
+  @Roles('admin', 'florist')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.products.remove(id);

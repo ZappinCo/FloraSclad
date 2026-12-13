@@ -105,7 +105,7 @@ export interface GoodItem {
   totalQuantity: number;
 
   imageUrl: string | null;
-
+  inventoryGroupId: number | null; 
   createdAt: string;
   updatedAt: string;
 }

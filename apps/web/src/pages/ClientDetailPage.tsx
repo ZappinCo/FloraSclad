@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Calendar,
@@ -10,7 +10,6 @@ import {
   Gift,
   Heart,
   Pencil,
-  Phone,
   Plus,
   ShoppingBag,
   Trash2,

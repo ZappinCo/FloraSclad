@@ -1,19 +1,7 @@
 import { z } from 'zod';
 
-/**
- * Zod-схемы для модуля «Склад».
- * Используются:
- *  - на бэке — в ZodValidationPipe для @Body
- *  - на фронте — в react-hook-form / ручной валидации формы
- */
-
-// ============================================================
-// Базовые примитивы
-// ============================================================
-
 export const GoodsTypeSchema = z.enum(['flowers', 'grass', 'package', 'decor']);
 
-/** Денежные суммы: неотрицательные числа, до 2 знаков после запятой */
 const MoneySchema = z
   .number()
   .nonnegative('Сумма не может быть отрицательной')
@@ -21,20 +9,12 @@ const MoneySchema = z
     message: 'Не более 2 знаков после запятой',
   });
 
-/** Коэффициент наценки: положительное число, обычно от 1 до 10 */
 const CoefficientValueSchema = z
   .number()
   .positive('Коэффициент должен быть больше 0')
   .max(100, 'Коэффициент слишком большой');
 
-// ============================================================
-// Товар
-// ============================================================
 
-/**
- * Базовые поля товара без кросс-полевых проверок.
- * Из него выводятся CreateProductSchema (с refine) и UpdateProductSchema (partial).
- */
 const ProductFieldsSchema = z.object({
   name: z.string().trim().min(1, 'Введите название').max(255, 'Слишком длинное название'),
   type: GoodsTypeSchema,
@@ -52,6 +32,7 @@ const ProductFieldsSchema = z.object({
     .regex(/^\/uploads\/[\w.-]+$/, 'Некорректный путь к картинке')
     .nullable()
     .optional(),
+  inventoryGroupId: z.number().int().positive().nullable().optional(),  // ← добавить
 });
 
 export const CreateProductSchema = ProductFieldsSchema

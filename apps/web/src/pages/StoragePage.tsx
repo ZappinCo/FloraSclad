@@ -1,4 +1,4 @@
-import { CircleMinus, ListTodo, Plus, Van } from "lucide-react";
+import { ListTodo, Plus, Van } from "lucide-react";
 import { SearchInput } from "../components/SearchInput";
 import { useState } from "react";
 import type { GoodsType } from '@flora/shared';
@@ -50,13 +50,7 @@ export function StoragePage() {
           variant="green"
         />
         <ActionCard
-          to="/supplies/new"
-          icon={<CircleMinus className="h-8 w-8 text-text-primary" strokeWidth={2} />}
-          label="Списания"
-          variant="beige"
-        />
-        <ActionCard
-          to="/supplies/new"
+          to="/inventories"
           icon={<ListTodo className="h-8 w-8 text-text-primary" strokeWidth={2} />}
           label="Инвентаризация"
           variant="green"

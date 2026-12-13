@@ -9,6 +9,8 @@ import type {
   CreateSupplyDto,
   GoodItem,
   GoodsType,
+  StockMovement,
+  StockMovementType,
   Supply,
   UpdateProductDto,
   UpdateSupplyPriceDto,
@@ -17,11 +19,7 @@ import type {
 
 @Injectable()
 export class ProductsService {
-  constructor(private prisma: PrismaService) { }
-
-  // ============================================================
-  // Чтение
-  // ============================================================
+  constructor(private prisma: PrismaService) {}
 
   async findAll(type?: GoodsType, q?: string): Promise<GoodItem[]> {
     const where: Record<string, unknown> = {};
@@ -33,6 +31,7 @@ export class ProductsService {
       include: {
         color: true,
         size: true,
+        inventoryGroup: true,
         supplies: { orderBy: { receivedAt: 'asc' } },
       },
       orderBy: { name: 'asc' },
@@ -46,6 +45,7 @@ export class ProductsService {
       include: {
         color: true,
         size: true,
+        inventoryGroup: true,
         supplies: { orderBy: { receivedAt: 'asc' } },
       },
     });
@@ -54,10 +54,47 @@ export class ProductsService {
   }
 
   // ============================================================
-  // Создание / редактирование товара
+  // История движений
+  // ============================================================
+
+  async getMovements(productId: number): Promise<StockMovement[]> {
+    const exists = await this.prisma.product.findUnique({
+      where: { id: productId },
+    });
+    if (!exists) throw new NotFoundException('Товар не найден');
+
+    const rows = await this.prisma.stockMovement.findMany({
+      where: { productId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return rows.map((r) => ({
+      id: r.id,
+      productId: r.productId,
+      supplyId: r.supplyId,
+      type: r.type as StockMovementType,
+      quantity: r.quantity,
+      priceBuy: r.priceBuy != null ? Number(r.priceBuy) : null,
+      priceSell: r.priceSell != null ? Number(r.priceSell) : null,
+      reason: r.reason,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  // ============================================================
+  // Создание / редактирование
   // ============================================================
 
   async create(dto: CreateProductDto): Promise<GoodItem> {
+    const resolvedGroupId =
+      dto.inventoryGroupId !== undefined && dto.inventoryGroupId !== null
+        ? dto.inventoryGroupId
+        : await this.resolveInventoryGroup(
+            dto.type,
+            dto.colorId ?? null,
+            dto.name,
+          );
+
     const row = await this.prisma.product.create({
       data: {
         name: dto.name,
@@ -66,8 +103,14 @@ export class ProductsService {
         sizeId: dto.sizeId ?? null,
         shelfLifeDays: dto.shelfLifeDays ?? null,
         imageUrl: dto.imageUrl ?? null,
+        inventoryGroupId: resolvedGroupId,
       },
-      include: { color: true, size: true, supplies: true },
+      include: {
+        color: true,
+        size: true,
+        inventoryGroup: true,
+        supplies: true,
+      },
     });
     return this.map(row);
   }
@@ -76,18 +119,36 @@ export class ProductsService {
     const exists = await this.prisma.product.findUnique({ where: { id } });
     if (!exists) throw new NotFoundException('Товар не найден');
 
+    let resolvedGroupId: number | null | undefined = dto.inventoryGroupId;
+    if (
+      resolvedGroupId === undefined &&
+      (dto.colorId !== undefined || dto.name !== undefined)
+    ) {
+      resolvedGroupId = await this.resolveInventoryGroup(
+        exists.type,
+        dto.colorId !== undefined ? dto.colorId : exists.colorId,
+        dto.name !== undefined ? dto.name : exists.name,
+      );
+    }
+
     const row = await this.prisma.product.update({
       where: { id },
       data: {
         ...(dto.name !== undefined && { name: dto.name }),
         ...(dto.colorId !== undefined && { colorId: dto.colorId }),
         ...(dto.sizeId !== undefined && { sizeId: dto.sizeId }),
-        ...(dto.shelfLifeDays !== undefined && { shelfLifeDays: dto.shelfLifeDays }),
+        ...(dto.shelfLifeDays !== undefined && {
+          shelfLifeDays: dto.shelfLifeDays,
+        }),
         ...(dto.imageUrl !== undefined && { imageUrl: dto.imageUrl }),
+        ...(resolvedGroupId !== undefined && {
+          inventoryGroupId: resolvedGroupId,
+        }),
       },
       include: {
         color: true,
         size: true,
+        inventoryGroup: true,
         supplies: { orderBy: { receivedAt: 'asc' } },
       },
     });
@@ -103,7 +164,16 @@ export class ProductsService {
     });
     if (inBouquets > 0) {
       throw new BadRequestException(
-        `Товар используется в ${inBouquets} букете(ах). Удалите букеты или измените их состав.`,
+        `Товар используется в ${inBouquets} букете(ах).`,
+      );
+    }
+
+    const inOrders = await this.prisma.orderItem.count({
+      where: { productId: id },
+    });
+    if (inOrders > 0) {
+      throw new BadRequestException(
+        `Товар используется в ${inOrders} заказе(ах). Удалить нельзя.`,
       );
     }
 
@@ -123,7 +193,6 @@ export class ProductsService {
     });
     if (!product) throw new NotFoundException('Товар не найден');
 
-    // Срок годности: явно передан ИЛИ авторасчёт из shelfLifeDays
     let expiryDate: Date | null = null;
     if (dto.expiryDate) {
       expiryDate = new Date(`${dto.expiryDate}T00:00:00.000Z`);
@@ -135,7 +204,7 @@ export class ProductsService {
       );
     }
 
-    await this.prisma.productSupply.create({
+    const supply = await this.prisma.productSupply.create({
       data: {
         productId,
         quantity: dto.quantity,
@@ -144,6 +213,19 @@ export class ProductsService {
         priceSell: dto.priceSell,
         coefficient: dto.coefficient ?? null,
         expiryDate,
+      },
+    });
+
+    // Логируем движение
+    await this.prisma.stockMovement.create({
+      data: {
+        productId,
+        supplyId: supply.id,
+        type: 'receipt',
+        quantity: dto.quantity,
+        priceBuy: dto.priceBuy,
+        priceSell: dto.priceSell,
+        reason: 'Поставка',
       },
     });
 
@@ -174,12 +256,11 @@ export class ProductsService {
   }
 
   // ============================================================
-  // Списание по FEFO (First-Expired-First-Out)
+  // Списание FEFO + логирование
   // ============================================================
 
   async writeOff(productId: number, dto: WriteOffDto): Promise<GoodItem> {
     return this.prisma.$transaction(async (tx) => {
-      // 1. Все непустые партии, сначала истекающие (nulls last для ASC в Postgres)
       const batches = await tx.productSupply.findMany({
         where: { productId, quantityCurrent: { gt: 0 } },
         orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
@@ -192,7 +273,6 @@ export class ProductsService {
         );
       }
 
-      // 2. Списываем по партиям, начиная с истекающих
       let remaining = dto.quantity;
       for (const batch of batches) {
         if (remaining <= 0) break;
@@ -201,15 +281,28 @@ export class ProductsService {
           where: { id: batch.id },
           data: { quantityCurrent: { decrement: take } },
         });
+
+        await tx.stockMovement.create({
+          data: {
+            productId,
+            supplyId: batch.id,
+            type: 'write_off',
+            quantity: -take,
+            priceBuy: batch.priceBuy,
+            priceSell: batch.priceSell,
+            reason: dto.reason ?? null,
+          },
+        });
+
         remaining -= take;
       }
 
-      // 3. Возвращаем обновлённый товар
       const row = await tx.product.findUnique({
         where: { id: productId },
         include: {
           color: true,
           size: true,
+          inventoryGroup: true,
           supplies: { orderBy: { receivedAt: 'asc' } },
         },
       });
@@ -219,7 +312,40 @@ export class ProductsService {
   }
 
   // ============================================================
-  // Маппинг Prisma → контракт API (@flora/shared)
+  // Авто-привязка группы
+  // ============================================================
+
+  private async resolveInventoryGroup(
+    type: string,
+    colorId: number | null,
+    name: string,
+  ): Promise<number | null> {
+    if (type !== 'flowers' && type !== 'grass') return null;
+
+    const color = colorId
+      ? await this.prisma.color.findUnique({ where: { id: colorId } })
+      : null;
+
+    const firstWord = name.trim().split(/\s+/)[0] || name.trim();
+    if (!firstWord) return null;
+
+    const groupName = color
+      ? `${firstWord} ${color.name.toLowerCase()}`
+      : firstWord;
+
+    let group = await this.prisma.inventoryGroup.findUnique({
+      where: { name: groupName },
+    });
+    if (!group) {
+      group = await this.prisma.inventoryGroup.create({
+        data: { name: groupName, type, colorId },
+      });
+    }
+    return group.id;
+  }
+
+  // ============================================================
+  // Маппинг
   // ============================================================
 
   private map(row: any): GoodItem {
@@ -248,15 +374,15 @@ export class ProductsService {
         ? { id: row.size.id, lengthCm: row.size.lengthCm }
         : null,
       shelfLifeDays: row.shelfLifeDays ?? null,
+      imageUrl: row.imageUrl ?? null,
+      inventoryGroupId: row.inventoryGroupId ?? null,
       supplies,
       totalQuantity,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
-      imageUrl: row.imageUrl ?? null,
     };
   }
 
-  /** Date | null → 'YYYY-MM-DD' | null (для @db.Date) */
   private toISODate(value: unknown): string | null {
     if (value == null) return null;
     if (value instanceof Date) return value.toISOString().slice(0, 10);

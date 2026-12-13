@@ -2,7 +2,9 @@ import type {
   CreateProductDto,
   GoodItem,
   GoodsType,
+  StockMovement,
   UpdateProductDto,
+  UpdateSupplyPriceDto,
 } from '@flora/shared';
 import { http } from './client';
 
@@ -21,6 +23,10 @@ export function fetchProduct(id: number): Promise<GoodItem> {
   return http(`/products/${id}`);
 }
 
+export function fetchProductMovements(id: number): Promise<StockMovement[]> {
+  return http(`/products/${id}/movements`);
+}
+
 export function createProduct(dto: CreateProductDto): Promise<GoodItem> {
   return http('/products', { method: 'POST', body: JSON.stringify(dto) });
 }
@@ -34,4 +40,15 @@ export function updateProduct(
 
 export function deleteProduct(id: number): Promise<void> {
   return http(`/products/${id}`, { method: 'DELETE' });
+}
+
+export function updateSupplyPrice(
+  productId: number,
+  supplyId: number,
+  dto: UpdateSupplyPriceDto,
+): Promise<GoodItem> {
+  return http(`/products/${productId}/supplies/${supplyId}/price`, {
+    method: 'PATCH',
+    body: JSON.stringify(dto),
+  });
 }

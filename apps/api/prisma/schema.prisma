@@ -24,6 +24,7 @@ model Color {
   name      String    @unique
   products  Product[]
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  inventoryGroups InventoryGroup[]
 
   @@map("colors")
 }
@@ -70,7 +71,11 @@ model Product {
   orderItems         OrderItem[]
   createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
+  inventoryGroupId Int?            @map("inventory_group_id")
+  inventoryGroup   InventoryGroup? @relation(fields: [inventoryGroupId], references: [id], onDelete: SetNull)
+  movements     StockMovement[]
 
+  @@index([inventoryGroupId])
   @@index([type])
   @@index([name])
   @@map("products")
@@ -105,6 +110,7 @@ model ProductSupply {
   receivedAt          DateTime                 @default(now()) @map("received_at") @db.Timestamptz
   createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz
   bouquetAllocations  BouquetItemAllocation[]
+  movements     StockMovement[]
 
   @@index([productId])
   @@index([supplyId])
@@ -267,4 +273,79 @@ model ClientDate {
 
   @@index([clientId])
   @@map("client_dates")
+}
+
+
+model InventoryGroup {
+  id        Int             @id @default(autoincrement())
+  name      String          @unique
+  type      String
+  colorId   Int?            @map("color_id")
+  color     Color?          @relation(fields: [colorId], references: [id])
+  products  Product[]
+  items     InventoryItem[]
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([type])
+  @@map("inventory_groups")
+}
+
+model Inventory {
+  id          Int             @id @default(autoincrement())
+  status      String          @default("in_progress")
+  startedById Int?            @map("started_by_id")
+  startedAt   DateTime        @default(now()) @map("started_at") @db.Timestamptz
+  completedAt DateTime?       @map("completed_at") @db.Timestamptz
+  note        String?
+  items       InventoryItem[]
+
+  @@index([status])
+  @@index([startedAt])
+  @@map("inventories")
+}
+
+model InventoryItem {
+  id                  Int             @id @default(autoincrement())
+  inventoryId         Int             @map("inventory_id")
+  inventory           Inventory       @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  groupId             Int?            @map("group_id")
+  group               InventoryGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  groupName           String          @map("group_name")
+  type                String
+  colorId             Int?            @map("color_id")
+  colorName           String?         @map("color_name")
+
+  accountingQuantity  Int             @map("accounting_quantity")
+  actualQuantity      Int?            @map("actual_quantity")
+  discrepancy         Int?
+  appliedDifference   Int?            @map("applied_difference")
+
+  surplusProductId    Int?            @map("surplus_product_id")
+  surplusPriceBuy     Decimal?        @map("surplus_price_buy") @db.Decimal(10, 2)
+
+  addedManually       Boolean         @default(false) @map("added_manually")
+  note                String?
+
+  @@index([inventoryId])
+  @@map("inventory_items")
+}
+
+model StockMovement {
+  id        Int            @id @default(autoincrement())
+  productId Int            @map("product_id")
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplyId  Int?           @map("supply_id")
+  supply    ProductSupply? @relation(fields: [supplyId], references: [id], onDelete: SetNull)
+  type      String         // receipt | write_off | sale | inventory_shortage | inventory_surplus
+  quantity  Int            // положительное — приход, отрицательное — расход
+  priceBuy  Decimal?       @map("price_buy") @db.Decimal(10, 2)
+  priceSell Decimal?       @map("price_sell") @db.Decimal(10, 2)
+  reason    String?
+  userId    Int?           @map("user_id")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([productId])
+  @@index([createdAt])
+  @@map("stock_movements")
 }
