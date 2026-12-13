@@ -1,39 +1,53 @@
 #!/usr/bin/env bash
 #
-# Деплой FloraSclad на сервере.
-# Использование: ./scripts/deploy.sh [--skip-backup] [--skip-install]
+# Деплой FloraSclad на сервере (ветка dev).
+# Лежит в корне проекта: ~/FloraSclad/deploy.sh
+#
+# Использование:
+#   ./deploy.sh                  # обычный деплой
+#   ./deploy.sh --skip-backup    # без бэкапа БД
+#   ./deploy.sh --skip-install   # без npm ci
+#   ./deploy.sh --branch main    # другая ветка (по умолчанию dev)
+#   ./deploy.sh -h               # помощь
 #
 # Что делает:
-#   1. Бэкап БД в /mnt/disk/backup/flora-YYYY-MM-DD_HH-MM.dump
-#   2. Ротация бэкапов (оставляет 14 последних)
-#   3. git pull origin main
-#   4. npm ci (если менялся package-lock.json)
-#   5. Сборка shared + web
-#   6. Права на dist для nginx
-#   7. Пересборка и перезапуск api
-#   8. Проверка health + логи при ошибке
+#   1. Проверка окружения (docker, git, npm, .env, db)
+#   2. Бэкап БД в /mnt/disk/backup/flora-YYYY-MM-DD_HH-MM.dump
+#   3. Ротация бэкапов (оставляет 14 последних)
+#   4. git pull origin dev
+#   5. npm ci (если менялся package-lock.json)
+#   6. Сборка @flora/shared + web
+#   7. Права на dist для nginx
+#   8. Пересборка и перезапуск api
+#   9. Проверка health + логи при ошибке
 
 set -euo pipefail
 
 # ---------- Константы ----------
-PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_DIR="/mnt/disk/backup"
 COMPOSE_FILE="docker-compose.prod.yml"
 KEEP_BACKUPS=14
 HEALTH_URL="http://localhost:3000/api/health"
+DEFAULT_BRANCH="dev"
 
+# ---------- Аргументы ----------
 SKIP_BACKUP=false
 SKIP_INSTALL=false
-for arg in "$@"; do
-  case "$arg" in
-    --skip-backup) SKIP_BACKUP=true ;;
-    --skip-install) SKIP_INSTALL=true ;;
+BRANCH="$DEFAULT_BRANCH"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --skip-backup)  SKIP_BACKUP=true; shift ;;
+    --skip-install) SKIP_INSTALL=true; shift ;;
+    --branch)       BRANCH="${2:-}"; shift 2 ;;
     -h|--help)
       grep '^#' "$0" | sed 's/^# \?//'
       exit 0
       ;;
     *)
-      echo "Unknown argument: $arg" >&2
+      echo "Unknown argument: $1" >&2
+      echo "Use -h for help" >&2
       exit 1
       ;;
   esac
@@ -64,13 +78,21 @@ command -v docker >/dev/null 2>&1 || { red "docker не установлен"; e
 command -v git    >/dev/null 2>&1 || { red "git не установлен"; exit 1; }
 command -v npm    >/dev/null 2>&1 || { red "npm не установлен"; exit 1; }
 
-[[ -f "$COMPOSE_FILE" ]] || { red "$COMPOSE_FILE не найден"; exit 1; }
+[[ -f "$COMPOSE_FILE" ]] || { red "$COMPOSE_FILE не найден в $PROJECT_DIR"; exit 1; }
 [[ -f .env ]]           || { red ".env не найден (нужен для docker compose)"; exit 1; }
 
 docker compose -f "$COMPOSE_FILE" ps --quiet db >/dev/null 2>&1 \
   || { red "Контейнер db не запущен"; exit 1; }
 
-green "✓ окружение готово"
+CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
+  blue "⚠️  текущая ветка: $CURRENT_BRANCH, деплой из: $BRANCH"
+  step "git checkout $BRANCH"
+  git fetch origin "$BRANCH"
+  git checkout "$BRANCH"
+fi
+
+green "✓ окружение готово (ветка: $BRANCH)"
 
 # ============================================================
 # 2. Бэкап БД
@@ -86,7 +108,6 @@ else
   docker compose -f "$COMPOSE_FILE" exec -T db \
     pg_dump -U postgres -d flora -Fc > "$BACKUP_FILE"
 
-  # Проверка, что дамп не пустой и читается
   if [[ ! -s "$BACKUP_FILE" ]]; then
     red "❌ Бэкап пустой: $BACKUP_FILE"
     exit 1
@@ -98,7 +119,6 @@ else
     exit 1
   fi
 
-  # Проверка целостности архива
   if ! pg_restore --list "$BACKUP_FILE" >/dev/null 2>&1; then
     red "❌ Бэкап повреждён: $BACKUP_FILE"
     exit 1
@@ -106,7 +126,6 @@ else
 
   green "✓ бэкап: $BACKUP_FILE ($(numfmt --to=iec "$SIZE"))"
 
-  # Ротация
   step "Ротация бэкапов (оставляем $KEEP_BACKUPS последних)"
   mapfile -t OLD < <(
     ls -1t "$BACKUP_DIR"/flora-*.dump 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1))
@@ -119,19 +138,22 @@ else
 fi
 
 # ============================================================
-# 3. Забрать изменения
+# 3. Забрать изменения из dev
 # ============================================================
-step "git pull origin dev"
+step "git pull origin $BRANCH"
 BEFORE_SHA=$(git rev-parse HEAD)
-git pull origin dev
+git pull origin "$BRANCH"
 AFTER_SHA=$(git rev-parse HEAD)
 
 if [[ "$BEFORE_SHA" == "$AFTER_SHA" ]]; then
   blue "⏭  изменений нет, но пересобираем принудительно"
+else
+  CHANGED=$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" | wc -l)
+  blue "   изменено файлов: $CHANGED"
 fi
 
 # ============================================================
-# 4. npm ci (только если менялся lockfile или первые шаги)
+# 4. npm ci
 # ============================================================
 if [[ "$SKIP_INSTALL" == "true" ]]; then
   blue "⏭  npm ci пропущен (--skip-install)"
@@ -199,8 +221,8 @@ echo
 green "════════════════════════════════════════"
 green "  ✅ Деплой успешно завершён"
 green "════════════════════════════════════════"
-echo "  commit:   $(git rev-parse --short HEAD)"
 echo "  branch:   $(git rev-parse --abbrev-ref HEAD)"
+echo "  commit:   $(git rev-parse --short HEAD)"
 echo "  api:      $(docker compose -f "$COMPOSE_FILE" ps api --format '{{.Status}}')"
 echo "  health:   $HEALTH_URL"
 echo "  logs:     docker compose -f $COMPOSE_FILE logs -f api"
