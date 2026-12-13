@@ -8,6 +8,10 @@ import { ProductsModule } from './products/products.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { SuppliesModule } from './supplies/supplies.module';
 import { BouquetsModule } from './bouquets/bouquets.module';
+import { DiscountsModule } from './discounts/discounts.module';
+import { OrdersModule } from './orders/orders.module';
+import { ClientsModule } from './clients/clients.module';
+import { ClientLinkTypesModule } from './client-link-types/client-link-types.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -21,6 +25,10 @@ import { HealthController } from './health.controller';
     UploadsModule,
     SuppliesModule,
     BouquetsModule,
+    DiscountsModule,
+    OrdersModule,
+    ClientsModule,
+    ClientLinkTypesModule,
   ],
   controllers: [HealthController],
 })

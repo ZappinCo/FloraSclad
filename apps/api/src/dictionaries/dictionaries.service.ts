@@ -12,7 +12,7 @@ export class DictionariesService {
   constructor(private prisma: PrismaService) {}
 
   // ============================================================
-  // Чтение всех справочников одним запросом
+  // Чтение всех справочников
   // ============================================================
 
   async getAll(): Promise<Dictionaries> {
@@ -33,11 +33,14 @@ export class DictionariesService {
   }
 
   // ============================================================
-  // Создание новых значений (creatable-селекты в AddGoodPage)
+  // Создание значений (creatable-селекты)
   // ============================================================
 
   async createColor(name: string): Promise<Color> {
     const trimmed = name.trim();
+    if (!trimmed) {
+      throw new ConflictException('Название цвета не может быть пустым');
+    }
     try {
       const row = await this.prisma.color.create({ data: { name: trimmed } });
       return { id: row.id, name: row.name };
