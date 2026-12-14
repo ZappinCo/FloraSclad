@@ -14,10 +14,6 @@ import type {
 export class SuppliesService {
   constructor(private prisma: PrismaService) {}
 
-  // ============================================================
-  // Чтение
-  // ============================================================
-
   async findAll(): Promise<SupplyDocument[]> {
     const rows = await this.prisma.supply.findMany({
       include: {
@@ -45,15 +41,10 @@ export class SuppliesService {
     return this.map(row);
   }
 
-  // ============================================================
-  // Создание: документ + партии + логирование движений
-  // ============================================================
-
   async create(
     dto: CreateSupplyDocumentDto,
     userId: number,
   ): Promise<SupplyDocument> {
-    // 1. Проверить, что все товары существуют
     const productIds: number[] = [
       ...new Set(dto.items.map((i) => Number(i.productId))),
     ];
@@ -66,7 +57,6 @@ export class SuppliesService {
     }
     const productMap = new Map(products.map((p) => [p.id, p]));
 
-    // 2. Общая стоимость товаров для распределения доставки
     const totalItemsCost = dto.items.reduce(
       (sum, i) => sum + i.quantity * i.basePriceBuy,
       0,
@@ -78,7 +68,6 @@ export class SuppliesService {
       );
     }
 
-    // 3. Транзакция
     const receivedAt = dto.receivedAt ? new Date(dto.receivedAt) : new Date();
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -93,7 +82,6 @@ export class SuppliesService {
       });
 
       for (const item of dto.items) {
-        // Доля доставки на единицу
         const subtotal = item.quantity * item.basePriceBuy;
         const deliveryShare =
           totalItemsCost > 0
@@ -104,7 +92,6 @@ export class SuppliesService {
           item.basePriceBuy + deliveryCostPerUnit,
         );
 
-        // Срок годности: явно или авторасчёт
         const product = productMap.get(item.productId)!;
         let expiryDate: Date | null = null;
         if (item.expiryDate) {
@@ -132,7 +119,6 @@ export class SuppliesService {
           },
         });
 
-        // Логирование прихода
         await tx.stockMovement.create({
           data: {
             productId: item.productId,
@@ -163,10 +149,6 @@ export class SuppliesService {
     return this.map(result);
   }
 
-  // ============================================================
-  // Маппинг
-  // ============================================================
-
   private map(row: any): SupplyDocument {
     const items: SupplyDocumentItem[] = row.items.map((i: any) => {
       const priceBuy = Number(i.priceBuy);
@@ -175,8 +157,8 @@ export class SuppliesService {
         id: i.id,
         productId: i.productId,
         productName: i.product.name,
-        quantity: i.quantity,
-        quantityCurrent: i.quantityCurrent,
+        quantity: Number(i.quantity),
+        quantityCurrent: Number(i.quantityCurrent),
         basePriceBuy: round2(priceBuy - deliveryCostPerUnit),
         deliveryCostPerUnit: round2(deliveryCostPerUnit),
         priceBuy: round2(priceBuy),

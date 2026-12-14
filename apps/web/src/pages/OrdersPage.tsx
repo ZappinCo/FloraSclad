@@ -1,4 +1,3 @@
-// src/pages/OrdersPage.tsx
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -12,6 +11,7 @@ import {
   ORDER_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
   DELIVERY_TYPE_LABELS,
+  getOrderDisplayName,
   type Order,
 } from '@flora/shared';
 import { useOrders, useOrdersCalendar } from '../hooks/useOrders';
@@ -24,7 +24,6 @@ function toLocalDateStr(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Локальная полночь и конец дня → ISO (учёт TZ клиента) */
 function startOfDayIso(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d, 0, 0, 0, 0).toISOString();
@@ -47,12 +46,10 @@ export function OrdersPage() {
   const navigate = useNavigate();
   const timezone = useMemo(() => getTimezone(), []);
 
-  // Сегодня — по умолчанию выбрано
   const todayStr = useMemo(() => toLocalDateStr(new Date()), []);
   const [selectedDate, setSelectedDate] = useState<string | null>(todayStr);
   const [weekOffset, setWeekOffset] = useState(0);
 
-  // ---- 7 дней для календаря ----
   const days = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -71,7 +68,6 @@ export function OrdersPage() {
     });
   }, [weekOffset, todayStr]);
 
-  // ---- Календарь: счётчики по дням (серверная агрегация) ----
   const calendarRange = useMemo(() => {
     const first = days[0].date;
     const last = days[days.length - 1].date;
@@ -93,9 +89,8 @@ export function OrdersPage() {
     return map;
   }, [calendar]);
 
-  // ---- Список заказов: серверный фильтр по дате ----
   const ordersParams = useMemo(() => {
-    if (!selectedDate) return {}; // «Все заказы» — без фильтра
+    if (!selectedDate) return {};
     return {
       from: startOfDayIso(selectedDate),
       to: endOfDayIso(selectedDate),
@@ -104,7 +99,6 @@ export function OrdersPage() {
 
   const { data: orders = [], isLoading } = useOrders(ordersParams);
 
-  // ---- Заголовок месяца над календарём ----
   const monthLabel = useMemo(() => {
     const first = new Date(days[0].date + 'T12:00:00');
     const last = new Date(days[days.length - 1].date + 'T12:00:00');
@@ -137,7 +131,6 @@ export function OrdersPage() {
 
   return (
     <main className="mx-auto max-w-2xl p-5 pb-24 flex flex-col gap-4">
-      {/* Шапка */}
       <header className="flex items-center justify-between">
         <AppIconName name="Заказы" />
         <button
@@ -149,7 +142,6 @@ export function OrdersPage() {
         </button>
       </header>
 
-      {/* Календарь */}
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2 px-2">
           <div className="flex items-center gap-1">
@@ -233,7 +225,6 @@ export function OrdersPage() {
         )}
       </section>
 
-      {/* Список */}
       <section className="flex flex-col gap-2">
         {isLoading ? (
           <div className="py-8 text-center text-body-md text-text-secondary">
@@ -304,7 +295,7 @@ function OrderRow({ order, onClick }: { order: Order; onClick: () => void }) {
       <div className="flex flex-col gap-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-body-md font-semibold text-text-primary">
-            Заказ #{order.id}
+            Заказ {getOrderDisplayName(order)}
           </span>
           <span className={`badge ${statusClass} badge-sm`}>
             {ORDER_STATUS_LABELS[order.status]}

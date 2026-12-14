@@ -17,10 +17,6 @@ import type {
 export class InventoriesService {
   constructor(private prisma: PrismaService) {}
 
-  // ============================================================
-  // Список (история)
-  // ============================================================
-
   async findAll(): Promise<Inventory[]> {
     const rows = await this.prisma.inventory.findMany({
       include: { items: { orderBy: { id: 'asc' } } },
@@ -28,10 +24,6 @@ export class InventoriesService {
     });
     return rows.map((r) => this.map(r));
   }
-
-  // ============================================================
-  // Активная инвентаризация (для «Продолжить»)
-  // ============================================================
 
   async getCurrent(): Promise<Inventory | null> {
     const row = await this.prisma.inventory.findFirst({
@@ -51,10 +43,6 @@ export class InventoriesService {
     return this.map(row);
   }
 
-  // ============================================================
-  // Создание
-  // ============================================================
-
   async create(userId: number): Promise<Inventory> {
     const active = await this.prisma.inventory.findFirst({
       where: { status: 'in_progress' },
@@ -65,10 +53,8 @@ export class InventoriesService {
       );
     }
 
-    // Авто-привязка «бесхозных» продуктов к группам
     await this.autoAssignGroups();
 
-    // Группы с остатком (только flowers/grass)
     const groups = await this.prisma.inventoryGroup.findMany({
       where: { type: { in: ['flowers', 'grass'] } },
       include: {
@@ -83,7 +69,11 @@ export class InventoriesService {
       .map((g) => {
         const qty = g.products.reduce(
           (sum, p) =>
-            sum + p.supplies.reduce((s, b) => s + b.quantityCurrent, 0),
+            sum +
+            p.supplies.reduce(
+              (s, b) => s + Math.round(Number(b.quantityCurrent)),
+              0,
+            ),
           0,
         );
         if (qty <= 0) return null;
@@ -115,10 +105,6 @@ export class InventoriesService {
     });
     return this.map(row);
   }
-
-  // ============================================================
-  // Обновить фактическое количество
-  // ============================================================
 
   async updateItem(
     inventoryId: number,
@@ -155,10 +141,6 @@ export class InventoriesService {
     });
     return this.findOne(inventoryId);
   }
-
-  // ============================================================
-  // Добавить/удалить позицию вручную
-  // ============================================================
 
   async addItem(
     inventoryId: number,
@@ -224,10 +206,6 @@ export class InventoriesService {
     return this.findOne(inventoryId);
   }
 
-  // ============================================================
-  // Завершение: применяет корректировки + логирует движения
-  // ============================================================
-
   async finish(
     inventoryId: number,
     dto: FinishInventoryDto,
@@ -257,7 +235,6 @@ export class InventoriesService {
       for (const item of inventory.items) {
         if (!item.groupId) continue;
 
-        // Актуальный остаток на момент завершения
         const products = await tx.product.findMany({
           where: { inventoryGroupId: item.groupId },
           include: {
@@ -266,7 +243,11 @@ export class InventoriesService {
         });
         const currentAccounting = products.reduce(
           (sum, p) =>
-            sum + p.supplies.reduce((s, b) => s + b.quantityCurrent, 0),
+            sum +
+            p.supplies.reduce(
+              (s, b) => s + Math.round(Number(b.quantityCurrent)),
+              0,
+            ),
           0,
         );
         const diff = (item.actualQuantity ?? 0) - currentAccounting;
@@ -314,10 +295,6 @@ export class InventoriesService {
     return this.findOne(inventoryId);
   }
 
-  // ============================================================
-  // FEFO-списание по всем продуктам группы + логирование
-  // ============================================================
-
   private async writeOffGroup(
     tx: any,
     groupId: number,
@@ -337,17 +314,17 @@ export class InventoriesService {
       orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
     });
 
-    let remaining = quantity;
+    let remaining = Number(quantity);
     for (const batch of batches) {
       if (remaining <= 0) break;
-      const take = Math.min(batch.quantityCurrent, remaining);
+      const currentQty = Number(batch.quantityCurrent);
+      const take = Math.min(currentQty, remaining);
 
       await tx.productSupply.update({
         where: { id: batch.id },
         data: { quantityCurrent: { decrement: take } },
       });
 
-      // Логирование недостачи
       await tx.stockMovement.create({
         data: {
           productId: batch.productId,
@@ -363,10 +340,6 @@ export class InventoriesService {
       remaining -= take;
     }
   }
-
-  // ============================================================
-  // Оприходование излишка + логирование
-  // ============================================================
 
   private async addSurplus(
     tx: any,
@@ -385,7 +358,6 @@ export class InventoriesService {
       if (first) {
         targetId = first.id;
       } else {
-        // Группа без продуктов — создаём
         const group = await tx.inventoryGroup.findUnique({
           where: { id: groupId },
         });
@@ -401,7 +373,6 @@ export class InventoriesService {
       }
     }
 
-    // Цена по умолчанию — из последней партии
     let effectivePriceBuy = priceBuy ?? null;
     let effectivePriceSell: number | null = null;
     const last = await tx.productSupply.findFirst({
@@ -418,34 +389,31 @@ export class InventoriesService {
     if (effectivePriceSell == null)
       effectivePriceSell = effectivePriceBuy * 2;
 
+    const qty = Number(quantity);
+
     const newSupply = await tx.productSupply.create({
       data: {
         productId: targetId,
-        quantity,
-        quantityCurrent: quantity,
+        quantity: qty,
+        quantityCurrent: qty,
         priceBuy: effectivePriceBuy,
         priceSell: effectivePriceSell,
         receivedAt: new Date(),
       },
     });
 
-    // Логирование излишка
     await tx.stockMovement.create({
       data: {
         productId: targetId,
         supplyId: newSupply.id,
         type: 'inventory_surplus',
-        quantity,
+        quantity: qty,
         priceBuy: effectivePriceBuy,
         priceSell: effectivePriceSell,
         reason: 'Инвентаризация',
       },
     });
   }
-
-  // ============================================================
-  // Авто-привязка продуктов без группы
-  // ============================================================
 
   private async autoAssignGroups(): Promise<void> {
     const orphans = await this.prisma.product.findMany({
@@ -481,10 +449,6 @@ export class InventoriesService {
       });
     }
   }
-
-  // ============================================================
-  // Маппинг
-  // ============================================================
 
   private map(row: any): Inventory {
     const items: InventoryItem[] = row.items.map((i: any) => ({

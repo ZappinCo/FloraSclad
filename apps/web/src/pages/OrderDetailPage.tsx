@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
+  ChevronRight,
   MapPin,
   Pencil,
   Phone,
@@ -17,6 +18,7 @@ import {
   DELIVERY_TYPE_LABELS,
   ORDER_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
+  getOrderDisplayName,
   type OrderStatus,
   type PaymentStatus,
   type UpdateOrderStatusDto,
@@ -112,7 +114,7 @@ export function OrderDetailPage() {
           <BackButton />
           <div className="min-w-0">
             <h1 className="text-heading-1 text-brand truncate">
-              Заказ #{order.id}
+              Заказ {getOrderDisplayName(order)}
             </h1>
             <p className="text-body-sm text-text-secondary">
               {new Date(order.createdAt).toLocaleDateString('ru-RU', {
@@ -152,7 +154,7 @@ export function OrderDetailPage() {
         <div className="mb-4 overflow-hidden rounded-2xl bg-surface aspect-video">
           <img
             src={order.imageUrl}
-            alt={`Заказ #${order.id}`}
+            alt={`Заказ ${getOrderDisplayName(order)}`}
             className="h-full w-full object-cover"
           />
         </div>
@@ -258,24 +260,42 @@ export function OrderDetailPage() {
       {/* Состав */}
       <h2 className="text-heading-3 mb-2">Состав</h2>
       <div className="flex flex-col gap-2 mb-4">
-        {order.items.map((i) => (
-          <div
-            key={i.id}
-            className="frame flex items-center justify-between p-3"
-          >
-            <div className="flex flex-col">
-              <span className="text-body-md text-text-primary font-medium">
-                {i.name}
-              </span>
-              <span className="text-body-sm text-text-secondary">
-                {i.quantity} × {i.pricePerUnit} ₽
-              </span>
+        {order.items.map((i) => {
+          const canOpenBouquet = i.bouquetId != null;
+          return (
+            <div
+              key={i.id}
+              className={`frame flex items-center justify-between p-3 ${
+                canOpenBouquet
+                  ? 'cursor-pointer hover:bg-surface/50 transition-colors'
+                  : ''
+              }`}
+              onClick={
+                canOpenBouquet
+                  ? () => navigate(`/bouquets/${i.bouquetId}`)
+                  : undefined
+              }
+              title={canOpenBouquet ? 'Открыть карточку букета' : undefined}
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="text-body-md text-text-primary font-medium truncate">
+                  {i.name}
+                </span>
+                <span className="text-body-sm text-text-secondary">
+                  {i.quantity} × {i.pricePerUnit} ₽
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 ml-2">
+                <span className="text-body-md font-semibold text-text-primary">
+                  {i.lineTotal} ₽
+                </span>
+                {canOpenBouquet && (
+                  <ChevronRight className="h-4 w-4 text-text-tertiary" />
+                )}
+              </div>
             </div>
-            <span className="text-body-md font-semibold text-text-primary">
-              {i.lineTotal} ₽
-            </span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Получатель и доставка */}
@@ -362,7 +382,7 @@ export function OrderDetailPage() {
           title="Удалить заказ?"
           description={
             <>
-              Заказ <strong>#{order.id}</strong>
+              Заказ <strong>{getOrderDisplayName(order)}</strong>
               {order.recipientName && (
                 <>
                   {' '}для <strong>{order.recipientName}</strong>

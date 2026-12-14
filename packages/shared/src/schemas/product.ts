@@ -14,9 +14,12 @@ const CoefficientValueSchema = z
   .positive('Коэффициент должен быть больше 0')
   .max(100, 'Коэффициент слишком большой');
 
-
 const ProductFieldsSchema = z.object({
-  name: z.string().trim().min(1, 'Введите название').max(255, 'Слишком длинное название'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Введите название')
+    .max(255, 'Слишком длинное название'),
   type: GoodsTypeSchema,
   colorId: z.number().int().positive().nullable().optional(),
   sizeId: z.number().int().positive().nullable().optional(),
@@ -32,42 +35,32 @@ const ProductFieldsSchema = z.object({
     .regex(/^\/uploads\/[\w.-]+$/, 'Некорректный путь к картинке')
     .nullable()
     .optional(),
-  inventoryGroupId: z.number().int().positive().nullable().optional(),  // ← добавить
+  inventoryGroupId: z.number().int().positive().nullable().optional(),
 });
 
-export const CreateProductSchema = ProductFieldsSchema
-  .refine(
-    (v) => {
-      // Для упаковки и декора цвет/размер не имеют смысла
-      if (v.type === 'package' || v.type === 'decor') {
-        return v.colorId == null && v.sizeId == null;
-      }
-      return true;
-    },
-    { message: 'Цвет и размер указываются только для цветов и зелени' },
-  );
-
+export const CreateProductSchema = ProductFieldsSchema.refine(
+  (v) => {
+    if (v.type === 'package' || v.type === 'decor') {
+      return v.colorId == null && v.sizeId == null;
+    }
+    return true;
+  },
+  { message: 'Цвет и размер указываются только для цветов и зелени' },
+);
 export type CreateProductDto = z.infer<typeof CreateProductSchema>;
 
-/**
- * Редактирование товара. Все поля опциональны — PATCH.
- * type менять нельзя (лежит в основе складской логики и FEFO).
- */
-export const UpdateProductSchema = ProductFieldsSchema
-  .partial()
-  .omit({ type: true });
+export const UpdateProductSchema = ProductFieldsSchema.partial().omit({
+  type: true,
+});
 export type UpdateProductDto = z.infer<typeof UpdateProductSchema>;
 
-// ============================================================
-// Партия
-// ============================================================
+// ---- Партия (одиночная) ----
 
 export const CreateSupplySchema = z.object({
-  quantity: z.number().int().positive('Количество должно быть больше 0'),
+  quantity: z.number().positive('Количество должно быть больше 0'), // ← без .int()
   priceBuy: MoneySchema,
   priceSell: MoneySchema,
   coefficient: CoefficientValueSchema.nullable().optional(),
-  /** YYYY-MM-DD. Если не передано — бэк посчитает receivedAt + shelfLifeDays */
   expiryDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Формат даты: YYYY-MM-DD')
@@ -76,19 +69,13 @@ export const CreateSupplySchema = z.object({
 });
 export type CreateSupplyDto = z.infer<typeof CreateSupplySchema>;
 
-/**
- * Переоценка партии: меняем только цену продажи (и, опционально, коэффициент).
- * Закупочная цена исторического значения не меняется.
- */
 export const UpdateSupplyPriceSchema = z.object({
   priceSell: MoneySchema,
   coefficient: CoefficientValueSchema.nullable().optional(),
 });
 export type UpdateSupplyPriceDto = z.infer<typeof UpdateSupplyPriceSchema>;
 
-// ============================================================
-// Списание
-// ============================================================
+// ---- Списание ----
 
 export const WRITE_OFF_REASONS = [
   'expired',
@@ -110,15 +97,13 @@ export const WRITE_OFF_REASON_LABELS: Record<WriteOffReason, string> = {
 };
 
 export const WriteOffSchema = z.object({
-  quantity: z.number().int().positive('Количество должно быть больше 0'),
+  quantity: z.number().positive('Количество должно быть больше 0'), // ← без .int()
   reason: WriteOffReasonSchema,
   comment: z.string().max(500).optional(),
 });
 export type WriteOffDto = z.infer<typeof WriteOffSchema>;
 
-// ============================================================
-// Справочники
-// ============================================================
+// ---- Справочники ----
 
 export const CreateColorSchema = z.object({
   name: z.string().trim().min(1, 'Введите название').max(80),

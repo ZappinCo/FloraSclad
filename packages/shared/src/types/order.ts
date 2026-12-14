@@ -16,6 +16,7 @@ export interface OrderItem {
 
 export interface Order {
   id: number;
+  dailyNumber: number | null;
   recipientName: string | null;
   recipientPhone: string | null;
   clientId: number | null;
@@ -50,6 +51,15 @@ export interface OrderCalendarDay {
   /** YYYY-MM-DD в TZ клиента */
   date: string;
   count: number;
+}
+
+export function getOrderDisplayName(
+  order: Pick<Order, 'createdAt' | 'dailyNumber' | 'id'>,
+): string {
+  const d = new Date(order.createdAt);
+  const date = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const number = order.dailyNumber ?? order.id;
+  return `${date} - ${number}`;
 }
 
 export interface OrderDashboard {

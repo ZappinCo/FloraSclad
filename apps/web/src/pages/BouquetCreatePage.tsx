@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus, Sparkles, Trash2, X } from 'lucide-react';
-import type { CreateBouquetDto, GoodItem } from '@flora/shared';
+import { Check, Plus, Trash2, X } from 'lucide-react';
+import type { BouquetType, CreateBouquetDto, GoodItem } from '@flora/shared';
+import { BOUQUET_TYPE_LABELS } from '@flora/shared';
 import { BackButton } from '../components/BackButton';
 import { SearchableSelect, type Option } from '../components/SearchableSelect';
 import { ImageUploader } from '../components/ImageUploader';
@@ -21,6 +22,11 @@ function emptyRow(): ItemRow {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function parseQty(raw: string): number {
+  const n = parseFloat(raw.replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
 }
 
 function getCurrentPrice(product: GoodItem): number {
@@ -45,7 +51,6 @@ export function BouquetCreatePage() {
     () => products.filter((p) => p.totalQuantity > 0),
     [products],
   );
-
   const productMap = useMemo(
     () => new Map(products.map((p) => [String(p.id), p])),
     [products],
@@ -57,24 +62,27 @@ export function BouquetCreatePage() {
         const parts = [p.name];
         if (p.color) parts.push(p.color.name);
         if (p.size) parts.push(`${p.size.lengthCm} см`);
-        const price = getCurrentPrice(p);
         return {
           value: String(p.id),
-          label: `${parts.join(' • ')} — ${price} ₽ (${p.totalQuantity} шт.)`,
+          label: `${parts.join(' • ')} — ${getCurrentPrice(p)} ₽ (${p.totalQuantity} шт.)`,
         };
       }),
     [availableProducts],
   );
 
+  const [type, setType] = useState<BouquetType>('shop_window');
   const [name, setName] = useState('');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [referenceUrl, setReferenceUrl] = useState<string | null>(null);
+  const [customerNote, setCustomerNote] = useState('');
+  const [requestedPrice, setRequestedPrice] = useState('');
   const [workCost, setWorkCost] = useState('500');
   const [items, setItems] = useState<ItemRow[]>([emptyRow()]);
   const [error, setError] = useState<string | null>(null);
 
   const parsedItems = items.map((row) => {
     const product = productMap.get(row.productId);
-    const quantity = parseInt(row.quantity, 10) || 0;
+    const quantity = parseQty(row.quantity);
     const pricePerUnit = product ? getCurrentPrice(product) : 0;
     return {
       productId: Number(row.productId) || 0,
@@ -111,7 +119,6 @@ export function BouquetCreatePage() {
     onSuccess: (bouquet) => {
       queryClient.invalidateQueries({ queryKey: ['bouquets'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      queryClient.invalidateQueries({ queryKey: ['product'] });
       navigate(`/bouquets/${bouquet.id}`);
     },
     onError: (err: Error) =>
@@ -122,46 +129,39 @@ export function BouquetCreatePage() {
     e.preventDefault();
     setError(null);
 
-    if (!name.trim()) {
-      setError('Введите название букета');
-      return;
-    }
-    if (isNaN(work) || work < 0) {
-      setError('Работа флориста должна быть числом ≥ 0');
-      return;
-    }
+    if (!name.trim()) return setError('Введите название букета');
 
     const cleaned = items.filter(
-      (r) => r.productId && Number(r.quantity) > 0,
+      (r) => r.productId && parseQty(r.quantity) > 0,
     );
-    if (cleaned.length === 0) {
-      setError('Добавьте хотя бы один товар');
-      return;
+
+    if (type === 'shop_window' && cleaned.length === 0) {
+      return setError('Букет на витрину должен содержать хотя бы один товар');
     }
 
-    // Проверка остатков на клиенте (до запроса)
     for (const row of cleaned) {
       const product = productMap.get(row.productId);
-      const q = parseInt(row.quantity, 10);
-      if (!q || q <= 0) {
-        setError('Количество должно быть положительным');
-        return;
-      }
+      const q = parseQty(row.quantity);
+      if (!q || q <= 0)
+        return setError('Количество должно быть положительным');
       if (product && q > product.totalQuantity) {
-        setError(
-          `«${product.name}»: на складе ${product.totalQuantity} шт, нужно ${q}`,
+        return setError(
+          `«${product.name}»: на складе ${product.totalQuantity}, нужно ${q}`,
         );
-        return;
       }
     }
 
     mutation.mutate({
       name: name.trim(),
+      type,
       workCost: work,
       imageUrl,
+      referenceUrl,
+      customerNote: customerNote.trim() || null,
+      requestedPrice: requestedPrice ? Number(requestedPrice) : null,
       items: cleaned.map((r) => ({
         productId: Number(r.productId),
-        quantity: parseInt(r.quantity, 10),
+        quantity: parseQty(r.quantity),
       })),
     });
   }
@@ -173,27 +173,51 @@ export function BouquetCreatePage() {
       <header className="mb-6 flex items-center gap-3">
         <BackButton />
         <div>
-          <h1 className="text-heading-1 text-brand">Сборка букета</h1>
-          <p className="text-body-md text-text-secondary mt-1">
-            Состав, работа флориста и итоговая стоимость
-          </p>
+          <h1 className="text-heading-1 text-brand">Новый букет</h1>
         </div>
       </header>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        {/* ---- Фото ---- */}
+        {/* Тип */}
         <div className="frame flex flex-col gap-3 p-4">
-          <h2 className="text-heading-3 text-text-primary">Фото букета</h2>
-          <ImageUploader value={imageUrl} onChange={setImageUrl} />
+          <h2 className="text-heading-3 text-text-primary">Тип букета</h2>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setType('shop_window')}
+              className={`flex-1 px-3 py-2 rounded-lg transition-colors ${
+                type === 'shop_window'
+                  ? 'bg-brand text-white'
+                  : 'bg-surface text-text-secondary hover:bg-border'
+              }`}
+            >
+              {BOUQUET_TYPE_LABELS.shop_window}
+            </button>
+            <button
+              type="button"
+              onClick={() => setType('order')}
+              className={`flex-1 px-3 py-2 rounded-lg transition-colors ${
+                type === 'order'
+                  ? 'bg-brand text-white'
+                  : 'bg-surface text-text-secondary hover:bg-border'
+              }`}
+            >
+              {BOUQUET_TYPE_LABELS.order}
+            </button>
+          </div>
+          <small className="field-hint">
+            {type === 'shop_window'
+              ? 'Букет на витрине — доступен сразу для заказов, не требует согласования'
+              : 'Букет к заказу — требует согласования, можно создать пустым'}
+          </small>
         </div>
 
-        {/* ---- Общие ---- */}
+        {/* Основное */}
         <div className="frame flex flex-col gap-3 p-4">
           <label className="field">
-            <span className="field-label">Название букета</span>
+            <span className="field-label">Название</span>
             <input
               className="input"
-              type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Например, Весенний микс"
@@ -210,92 +234,109 @@ export function BouquetCreatePage() {
               step="10"
               value={workCost}
               onChange={(e) => setWorkCost(e.target.value)}
-              placeholder="500"
               disabled={submitting}
             />
-            <small className="field-hint">
-              Фиксированная сумма, прибавится к стоимости товаров
-            </small>
           </label>
         </div>
 
-        {/* ---- Состав ---- */}
-        <div className="flex flex-col gap-3">
+        {/* Фото */}
+        <div className="frame flex flex-col gap-3 p-4">
           <h2 className="text-heading-3 text-text-primary">
-            Состав ({items.length})
+            Фото готового букета
+          </h2>
+          <ImageUploader value={imageUrl} onChange={setImageUrl} />
+        </div>
+
+        {/* Для order */}
+        {type === 'order' && (
+          <div className="frame flex flex-col gap-3 p-4">
+            <h2 className="text-heading-3 text-text-primary">
+              Пожелания клиента
+            </h2>
+
+            <div>
+              <div className="field-label mb-2">Референс</div>
+              <ImageUploader
+                value={referenceUrl}
+                onChange={setReferenceUrl}
+              />
+            </div>
+
+            <label className="field">
+              <span className="field-label">Комментарий клиента</span>
+              <textarea
+                className="input input-textarea"
+                rows={3}
+                value={customerNote}
+                onChange={(e) => setCustomerNote(e.target.value)}
+                placeholder="Например, «нежные пастельные тона»"
+                disabled={submitting}
+              />
+            </label>
+
+            <label className="field">
+              <span className="field-label">Ожидаемая стоимость, ₽</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                step="0.01"
+                value={requestedPrice}
+                onChange={(e) => setRequestedPrice(e.target.value)}
+                placeholder="Со слов клиента"
+                disabled={submitting}
+              />
+            </label>
+          </div>
+        )}
+
+        {/* Состав */}
+        <div className="frame flex flex-col gap-3 p-4">
+          <h2 className="text-heading-3 text-text-primary">
+            Состав ({items.filter((i) => i.productId).length})
           </h2>
 
-          {items.map((row, index) => {
+          {items.map((row) => {
             const product = productMap.get(row.productId);
-            const quantity = parseInt(row.quantity, 10) || 0;
-            const pricePerUnit = product ? getCurrentPrice(product) : 0;
-            const lineTotal = round2(quantity * pricePerUnit);
-
+            const q = parseQty(row.quantity);
+            const lineTotal = product
+              ? round2(getCurrentPrice(product) * q)
+              : 0;
             return (
               <div
                 key={row.key}
-                className="rounded-xl border border-border bg-background p-4 flex flex-col gap-3"
+                className="grid grid-cols-[1fr_90px_100px_32px] gap-2 items-end"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-body-sm text-text-secondary">
-                    Позиция {index + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeItem(row.key)}
-                    className="rounded-lg p-1.5 text-text-tertiary hover:bg-cancelled-bg hover:text-cancelled-text transition-colors disabled:opacity-40"
-                    disabled={submitting || items.length === 1}
-                    aria-label="Удалить позицию"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                <SearchableSelect
+                  options={productOptions}
+                  value={row.productId}
+                  onChange={(v) => updateItem(row.key, { productId: v })}
+                  searchable
+                  placeholder="Товар"
+                />
+                <input
+                  className="input"
+                  type="number"
+                  min={0.001}
+                  step={0.001}
+                  value={row.quantity}
+                  onChange={(e) =>
+                    updateItem(row.key, { quantity: e.target.value })
+                  }
+                  disabled={submitting}
+                />
+                <div className="text-body-md text-text-primary text-right pb-2">
+                  {lineTotal} ₽
                 </div>
-
-                <label className="field">
-                  <span className="field-label">Товар</span>
-                  <SearchableSelect
-                    options={productOptions}
-                    value={row.productId}
-                    onChange={(v) =>
-                      updateItem(row.key, { productId: v })
-                    }
-                    searchable
-                    placeholder={
-                      productsLoading ? 'Загрузка…' : 'Выберите товар'
-                    }
-                  />
-                  {product && (
-                    <small className="field-hint">
-                      В наличии: {product.totalQuantity} шт. • цена{' '}
-                      {pricePerUnit} ₽/шт
-                    </small>
-                  )}
-                </label>
-
-                <div className="grid grid-cols-2 gap-3 items-end">
-                  <label className="field">
-                    <span className="field-label">Количество</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={1}
-                      step="1"
-                      max={product?.totalQuantity || undefined}
-                      value={row.quantity}
-                      onChange={(e) =>
-                        updateItem(row.key, { quantity: e.target.value })
-                      }
-                      disabled={submitting}
-                    />
-                  </label>
-
-                  <div className="field">
-                    <span className="field-label">Стоимость</span>
-                    <div className="input flex items-center justify-end bg-surface text-text-primary font-medium">
-                      {lineTotal} ₽
-                    </div>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => removeItem(row.key)}
+                  className="rounded-lg p-1.5 text-text-tertiary hover:bg-cancelled-bg hover:text-cancelled-text"
+                  disabled={submitting || items.length === 1}
+                  aria-label="Удалить"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             );
           })}
@@ -307,21 +348,18 @@ export function BouquetCreatePage() {
             disabled={submitting || productsLoading}
           >
             <Plus className="h-4 w-4" />
-            Добавить позицию
+            Добавить товар
           </button>
         </div>
 
-        {/* ---- Итого ---- */}
+        {/* Итого */}
         <div className="frame flex flex-col gap-2 p-4">
           <div className="flex justify-between text-body-md">
-            <span className="text-text-secondary">Стоимость товаров</span>
+            <span className="text-text-secondary">Товары</span>
             <span className="text-text-primary">{itemsTotal} ₽</span>
           </div>
           <div className="flex justify-between text-body-md">
-            <span className="text-text-secondary flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4" />
-              Работа флориста
-            </span>
+            <span className="text-text-secondary">Работа флориста</span>
             <span className="text-text-primary">{round2(work)} ₽</span>
           </div>
           <hr className="border-border/60" />
@@ -358,7 +396,7 @@ export function BouquetCreatePage() {
               </>
             ) : (
               <>
-                <Check /> Собрать букет
+                <Check /> Создать
               </>
             )}
           </button>

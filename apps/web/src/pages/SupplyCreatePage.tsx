@@ -2,10 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Plus, Trash2, Truck, X } from 'lucide-react';
-import type {
-  CreateSupplyDocumentDto,
-  SupplyItemInput,
-} from '@flora/shared';
+import type { CreateSupplyDocumentDto, SupplyItemInput } from '@flora/shared';
 import { BackButton } from '../components/BackButton';
 import { SearchableSelect, type Option } from '../components/SearchableSelect';
 import { fetchProducts } from '../api/products';
@@ -37,7 +34,11 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** Цена продажи: (себестоимость × коэффициент), округление до 10 ₽ вверх */
+function parseQty(raw: string): number {
+  const n = parseFloat(raw.replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+}
+
 function calcPriceSell(
   basePriceBuy: number,
   deliveryPerUnit: number,
@@ -65,9 +66,7 @@ export function SupplyCreatePage() {
   const [supplier, setSupplier] = useState('');
   const [note, setNote] = useState('');
   const [deliveryCost, setDeliveryCost] = useState('');
-  const [items, setItems] = useState<ItemRow[]>([
-    emptyRow(prefilledProductId),
-  ]);
+  const [items, setItems] = useState<ItemRow[]>([emptyRow(prefilledProductId)]);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -82,7 +81,6 @@ export function SupplyCreatePage() {
     [products],
   );
 
-  // Опции коэффициентов из справочника (value = числовое значение)
   const coefficientOptions: Option[] = useMemo(
     () =>
       (dict?.coefficients ?? []).map((c) => ({
@@ -92,7 +90,6 @@ export function SupplyCreatePage() {
     [dict],
   );
 
-  // Автоподстановка коэффициента из последней партии товара
   function defaultCoefficientFor(productId: string): string | null {
     const product = products.find((p) => String(p.id) === productId);
     if (!product || product.supplies.length === 0) return null;
@@ -100,10 +97,8 @@ export function SupplyCreatePage() {
     return last.coefficient != null ? String(last.coefficient) : null;
   }
 
-  // ---- Расчёты в реальном времени ----
-
   const parsedItems = items.map((row) => ({
-    quantity: parseInt(row.quantity, 10) || 0,
+    quantity: parseQty(row.quantity),
     basePriceBuy: parseFloat(row.basePriceBuy) || 0,
   }));
 
@@ -124,8 +119,6 @@ export function SupplyCreatePage() {
   }
 
   const totalCost = totalItemsCost + delivery;
-
-  // ---- Действия ----
 
   function updateItem(key: string, patch: Partial<ItemRow>) {
     setItems((prev) =>
@@ -172,7 +165,7 @@ export function SupplyCreatePage() {
     for (let index = 0; index < items.length; index++) {
       const row = items[index];
       const productId = Number(row.productId);
-      const quantity = parseInt(row.quantity, 10);
+      const quantity = parseQty(row.quantity);
       const basePriceBuy = parseFloat(row.basePriceBuy);
       const coefficient = parseFloat(row.coefficient);
 
@@ -236,7 +229,6 @@ export function SupplyCreatePage() {
       </header>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        {/* ---- Общие данные ---- */}
         <div className="frame flex flex-col gap-3 p-4">
           <h2 className="text-heading-3 text-text-primary">Поставка</h2>
 
@@ -282,7 +274,6 @@ export function SupplyCreatePage() {
           </label>
         </div>
 
-        {/* ---- Позиции ---- */}
         <div className="flex flex-col gap-3">
           <h2 className="text-heading-3 text-text-primary">
             Товары ({items.length})
@@ -334,8 +325,8 @@ export function SupplyCreatePage() {
                     <input
                       className="input"
                       type="number"
-                      min={1}
-                      step="1"
+                      min={0.001}
+                      step={0.001}
                       value={row.quantity}
                       onChange={(e) =>
                         updateItem(row.key, { quantity: e.target.value })
@@ -411,7 +402,6 @@ export function SupplyCreatePage() {
                   </small>
                 </label>
 
-                {/* Расчёт по позиции */}
                 <div className="rounded-lg bg-brand-light px-3 py-2 text-body-sm text-text-primary flex flex-col gap-1">
                   {delivery > 0 && share > 0 && (
                     <>
@@ -443,7 +433,6 @@ export function SupplyCreatePage() {
             );
           })}
 
-          {/* Кнопка «Добавить» — снизу под всеми позициями */}
           <button
             type="button"
             onClick={addItem}
@@ -455,7 +444,6 @@ export function SupplyCreatePage() {
           </button>
         </div>
 
-        {/* ---- Итого ---- */}
         <div className="frame flex flex-col gap-2 p-4">
           <div className="flex justify-between text-body-md">
             <span className="text-text-secondary">Сумма товаров</span>

@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SHOP_CLIENT_NAME } from '@flora/shared';
 import type {
   CreateOrderDto,
   DeliveryType,
@@ -12,6 +13,7 @@ import type {
   OrderItem,
   OrderStatus,
   PaymentStatus,
+  QuickSaleDto,
   UpdateOrderDto,
   UpdateOrderStatusDto,
 } from '@flora/shared';
@@ -19,10 +21,6 @@ import type {
 @Injectable()
 export class OrdersService {
   constructor(private prisma: PrismaService) {}
-
-  // ============================================================
-  // Список заказов с фильтрами
-  // ============================================================
 
   async findAll(params: {
     from?: string;
@@ -62,11 +60,6 @@ export class OrdersService {
     return this.map(row);
   }
 
-  // ============================================================
-  // Агрегация: количество заказов по дням доставки.
-  // TZ берём с клиента, чтобы на границе дня заказы не «съезжали».
-  // ============================================================
-
   async getCalendar(params: {
     from: string;
     to: string;
@@ -97,10 +90,6 @@ export class OrdersService {
 
     return rows;
   }
-
-  // ============================================================
-  // Дашборд главной страницы + бейдж BottomNav.
-  // ============================================================
 
   async getDashboard(params: {
     from: string;
@@ -157,19 +146,17 @@ export class OrdersService {
     };
   }
 
-  // ============================================================
-  // Создание заказа
-  // ============================================================
-
   async create(dto: CreateOrderDto, userId: number): Promise<Order> {
     const built = await this.buildOrderData(dto.items, dto.discountId);
 
-    // Самовывоз — доставка всегда 0
     const effectiveDeliveryCost =
       dto.deliveryType === 'pickup' ? 0 : dto.deliveryCost;
 
+    const dailyNumber = await this.nextDailyNumber();
+
     const row = await this.prisma.order.create({
       data: {
+        dailyNumber,
         recipientName: dto.recipientName?.trim() || null,
         recipientPhone: dto.recipientPhone?.trim() || null,
         clientId: dto.clientId ?? null,
@@ -199,9 +186,102 @@ export class OrdersService {
     return this.map(row);
   }
 
-  // ============================================================
-  // Редактирование заказа
-  // ============================================================
+  async quickSale(dto: QuickSaleDto, userId: number): Promise<Order> {
+    let shopClient = await this.prisma.client.findFirst({
+      where: { name: SHOP_CLIENT_NAME },
+    });
+    if (!shopClient) {
+      shopClient = await this.prisma.client.create({
+        data: {
+          name: SHOP_CLIENT_NAME,
+          comment: 'Системный клиент для продаж из магазина',
+        },
+      });
+    }
+
+    const built = await this.buildOrderData(dto.items as any, null);
+
+    const now = new Date();
+    const to = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+    const dailyNumber = await this.nextDailyNumber();
+
+    const row = await this.prisma.$transaction(async (tx) => {
+      for (const input of dto.items) {
+        if (input.type !== 'product') continue;
+        const productId = (input as any).productId as number;
+        const quantity = Number(input.quantity);
+
+        const batches = await tx.productSupply.findMany({
+          where: { productId, quantityCurrent: { gt: 0 } },
+          orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
+        });
+
+        let remaining = quantity;
+        for (const batch of batches) {
+          if (remaining <= 0) break;
+          const currentQty = Number(batch.quantityCurrent);
+          const take = Math.min(currentQty, remaining);
+
+          await tx.productSupply.update({
+            where: { id: batch.id },
+            data: { quantityCurrent: { decrement: take } },
+          });
+
+          await tx.stockMovement.create({
+            data: {
+              productId,
+              supplyId: batch.id,
+              type: 'sale',
+              quantity: -take,
+              priceBuy: batch.priceBuy,
+              priceSell: batch.priceSell,
+              reason: 'Продажа из магазина',
+              userId,
+            },
+          });
+
+          remaining -= take;
+        }
+
+        if (remaining > 0) {
+          throw new BadRequestException(
+            'Недостаточно остатка для продажи',
+          );
+        }
+      }
+
+      return tx.order.create({
+        data: {
+          dailyNumber,
+          recipientName: SHOP_CLIENT_NAME,
+          recipientPhone: null,
+          clientId: shopClient!.id,
+          deliveryType: 'pickup',
+          address: null,
+          deliveryFrom: now,
+          deliveryTo: to,
+          itemsTotal: built.itemsTotal,
+          deliveryCost: 0,
+          discountId: null,
+          discountAmount: 0,
+          totalCost: built.itemsTotal,
+          imageUrl: null,
+          note: dto.note?.trim() || 'Продажа из магазина',
+          status: 'delivered',
+          paymentStatus: dto.paymentStatus ?? 'paid',
+          createdById: userId,
+          items: { create: built.items },
+        },
+        include: {
+          items: { orderBy: { id: 'asc' } },
+          discount: true,
+          client: { select: { name: true } },
+        },
+      });
+    });
+
+    return this.map(row);
+  }
 
   async update(id: number, dto: UpdateOrderDto): Promise<Order> {
     const exists = await this.prisma.order.findUnique({ where: { id } });
@@ -222,7 +302,6 @@ export class OrdersService {
     let discountId: number | null = exists.discountId;
     let discountAmount = Number(exists.discountAmount);
 
-    // Итоговый тип доставки и стоимость
     const newDeliveryType = dto.deliveryType ?? exists.deliveryType;
     const newDeliveryCost =
       newDeliveryType === 'pickup'
@@ -307,10 +386,6 @@ export class OrdersService {
     return this.map(row);
   }
 
-  // ============================================================
-  // Смена статусов
-  // ============================================================
-
   async updateStatus(
     id: number,
     dto: UpdateOrderStatusDto,
@@ -341,10 +416,16 @@ export class OrdersService {
     await this.prisma.order.delete({ where: { id } });
   }
 
-  // ============================================================
-  // Общая логика: снимок позиций + сумма + скидка.
-  // Проверяет дубли букетов, отсутствие товаров на складе.
-  // ============================================================
+  private async nextDailyNumber(): Promise<number> {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+    const countToday = await this.prisma.order.count({
+      where: { createdAt: { gte: startOfDay, lt: endOfDay } },
+    });
+    return countToday + 1;
+  }
 
   private async buildOrderData(
     items: CreateOrderDto['items'],
@@ -369,7 +450,6 @@ export class OrdersService {
       .filter((i) => i.type === 'product')
       .map((i) => (i as any).productId as number);
 
-    // Проверка дублей букетов
     const bouquetSet = new Set<number>();
     for (const id of bouquetIds) {
       if (bouquetSet.has(id)) {
@@ -388,7 +468,10 @@ export class OrdersService {
             [] as Array<{
               id: number;
               name: string;
+              type: string;
+              status: string;
               workCost: any;
+              requestedPrice: any;
               items: any[];
             }>,
           ),
@@ -399,7 +482,7 @@ export class OrdersService {
               supplies: {
                 where: { quantityCurrent: { gt: 0 } },
                 orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
-                take: 1,
+                // УБРАН take: 1 — нужны все партии для проверки остатка
               },
             },
           })
@@ -436,33 +519,59 @@ export class OrdersService {
     for (const input of items) {
       if (input.type === 'bouquet') {
         const b = bouquetMap.get(input.bouquetId)!;
-        const total =
-          b.items.reduce(
-            (s: number, i: any) => s + Number(i.pricePerUnit) * i.quantity,
+        const hasItems = b.items.length > 0;
+        let unitPrice: number;
+
+        if (hasItems) {
+          const itemsSum = b.items.reduce(
+            (s: number, i: any) =>
+              s + Number(i.pricePerUnit) * Number(i.quantity),
             0,
-          ) + Number(b.workCost);
+          );
+          unitPrice = round2(itemsSum + Number(b.workCost));
+        } else {
+          const requested =
+            b.requestedPrice != null ? Number(b.requestedPrice) : null;
+          unitPrice = round2(
+            requested != null ? requested : Number(b.workCost),
+          );
+        }
+
         orderItems.push({
           bouquetId: b.id,
           name: b.name,
           quantity: 1,
-          pricePerUnit: round2(total),
-          lineTotal: round2(total),
+          pricePerUnit: unitPrice,
+          lineTotal: unitPrice,
         });
       } else {
         const p = productMap.get(input.productId)!;
-        const supply = p.supplies[0];
+        const supplies = p.supplies ?? [];
+        const supply = supplies[0];
         if (!supply) {
           throw new BadRequestException(
-            `Товар «${p.name}» отсутствует на складе — сначала оформите поставку`,
+            `Товар «${p.name}» отсутствует на складе`,
           );
         }
+
+        const available = supplies.reduce(
+          (sum, s) => sum + Number(s.quantityCurrent),
+          0,
+        );
+        const qty = Number(input.quantity);
+        if (available < qty) {
+          throw new BadRequestException(
+            `Товар «${p.name}»: на складе ${available}, нужно ${qty}`,
+          );
+        }
+
         const price = Number(supply.priceSell);
         orderItems.push({
           productId: p.id,
           name: p.name,
-          quantity: input.quantity,
+          quantity: qty,
           pricePerUnit: price,
-          lineTotal: round2(price * input.quantity),
+          lineTotal: round2(price * qty),
         });
       }
     }
@@ -490,23 +599,20 @@ export class OrdersService {
     };
   }
 
-  // ============================================================
-  // Маппинг Prisma → контракт API
-  // ============================================================
-
   private map(row: any): Order {
     const items: OrderItem[] = row.items.map((i: any) => ({
       id: i.id,
       bouquetId: i.bouquetId,
       productId: i.productId,
       name: i.name,
-      quantity: i.quantity,
+      quantity: Number(i.quantity),
       pricePerUnit: Number(i.pricePerUnit),
       lineTotal: Number(i.lineTotal),
     }));
 
     return {
       id: row.id,
+      dailyNumber: row.dailyNumber ?? null,
       recipientName: row.recipientName,
       recipientPhone: row.recipientPhone,
       clientId: row.clientId,

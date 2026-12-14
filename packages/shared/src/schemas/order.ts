@@ -16,7 +16,12 @@ export const DELIVERY_TYPE_LABELS: Record<DeliveryType, string> = {
   pickup: 'Самовывоз',
 };
 
-export const ORDER_STATUSES = ['new', 'agreed', 'delivered', 'cancelled'] as const;
+export const ORDER_STATUSES = [
+  'new',
+  'agreed',
+  'delivered',
+  'cancelled',
+] as const;
 export const OrderStatusSchema = z.enum(ORDER_STATUSES);
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
 
@@ -36,17 +41,21 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   paid: 'Оплачен',
 };
 
+/** Системный клиент для продаж из магазина */
+export const SHOP_CLIENT_NAME = 'Из магазина';
+
+// ---- Позиции заказа ----
+
 export const OrderItemInputSchema = z.union([
   z.object({
     type: z.literal('bouquet'),
     bouquetId: z.number().int().positive(),
-    // Букет всегда по 1 — дубликаты запрещены на бэке
     quantity: z.literal(1).default(1),
   }),
   z.object({
     type: z.literal('product'),
     productId: z.number().int().positive(),
-    quantity: z.number().int().positive(),
+    quantity: z.number().positive('Количество > 0'), // ← без .int()
   }),
 ]);
 export type OrderItemInput = z.infer<typeof OrderItemInputSchema>;
@@ -106,7 +115,31 @@ export const UpdateOrderStatusSchema = z
   });
 export type UpdateOrderStatusDto = z.infer<typeof UpdateOrderStatusSchema>;
 
-// Скидка: name опционален, если пусто — авто `${percent}%`
+// ---- Продажа из магазина ----
+
+export const QuickSaleItemSchema = z.union([
+  z.object({
+    type: z.literal('bouquet'),
+    bouquetId: z.number().int().positive(),
+    quantity: z.literal(1).default(1),
+  }),
+  z.object({
+    type: z.literal('product'),
+    productId: z.number().int().positive(),
+    quantity: z.number().positive('Количество > 0'),
+  }),
+]);
+export type QuickSaleItem = z.infer<typeof QuickSaleItemSchema>;
+
+export const QuickSaleSchema = z.object({
+  items: z.array(QuickSaleItemSchema).min(1, 'Добавьте хотя бы одну позицию'),
+  paymentStatus: PaymentStatusSchema.optional().default('paid'),
+  note: z.string().max(500).optional(),
+});
+export type QuickSaleDto = z.infer<typeof QuickSaleSchema>;
+
+// ---- Скидки ----
+
 export const CreateDiscountSchema = z.object({
   name: z.string().trim().max(50).optional(),
   percent: z.number().positive('Процент > 0').max(100, 'Не более 100%'),

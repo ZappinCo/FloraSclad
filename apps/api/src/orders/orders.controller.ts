@@ -19,12 +19,14 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { ZodValidationPipe } from '../common/zod.pipe';
 import {
   CreateOrderSchema,
+  QuickSaleSchema,
   UpdateOrderSchema,
   UpdateOrderStatusSchema,
 } from '@flora/shared';
 import type {
   CreateOrderDto,
   OrderStatus,
+  QuickSaleDto,
   UpdateOrderDto,
   UpdateOrderStatusDto,
   UserPublic,
@@ -44,7 +46,6 @@ export class OrdersController {
     return this.orders.findAll({ from, to, status });
   }
 
-  // ⚠️ Должно быть ДО `:id`
   @Get('calendar')
   getCalendar(
     @Query('from') from: string,
@@ -54,7 +55,6 @@ export class OrdersController {
     return this.orders.getCalendar({ from, to, timezone });
   }
 
-  // ⚠️ Должно быть ДО `:id`
   @Get('dashboard')
   getDashboard(
     @Query('from') from: string,
@@ -66,6 +66,16 @@ export class OrdersController {
       to,
       upcomingHours: upcomingHours ? Number(upcomingHours) : undefined,
     });
+  }
+
+  @Post('quick-sale')
+  @UseGuards(RolesGuard)
+  @Roles('admin', 'florist')
+  quickSale(
+    @Body(new ZodValidationPipe(QuickSaleSchema)) body: QuickSaleDto,
+    @CurrentUser() me: UserPublic,
+  ) {
+    return this.orders.quickSale(body, me.id);
   }
 
   @Get(':id')

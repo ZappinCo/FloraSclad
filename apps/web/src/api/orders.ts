@@ -4,6 +4,7 @@ import type {
   OrderCalendarDay,
   OrderDashboard,
   OrderStatus,
+  QuickSaleDto,
   UpdateOrderDto,
   UpdateOrderStatusDto,
 } from '@flora/shared';
@@ -54,6 +55,13 @@ export function fetchOrder(id: number): Promise<Order> {
 
 export function createOrder(dto: CreateOrderDto): Promise<Order> {
   return http('/orders', { method: 'POST', body: JSON.stringify(dto) });
+}
+
+export function quickSale(dto: QuickSaleDto): Promise<Order> {
+  return http('/orders/quick-sale', {
+    method: 'POST',
+    body: JSON.stringify(dto),
+  });
 }
 
 export function updateOrder(id: number, dto: UpdateOrderDto): Promise<Order> {

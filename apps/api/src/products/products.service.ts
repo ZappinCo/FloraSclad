@@ -73,7 +73,7 @@ export class ProductsService {
       productId: r.productId,
       supplyId: r.supplyId,
       type: r.type as StockMovementType,
-      quantity: r.quantity,
+      quantity: Number(r.quantity), // ← Decimal → number
       priceBuy: r.priceBuy != null ? Number(r.priceBuy) : null,
       priceSell: r.priceSell != null ? Number(r.priceSell) : null,
       reason: r.reason,
@@ -216,7 +216,6 @@ export class ProductsService {
       },
     });
 
-    // Логируем движение
     await this.prisma.stockMovement.create({
       data: {
         productId,
@@ -266,17 +265,23 @@ export class ProductsService {
         orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
       });
 
-      const total = batches.reduce((sum, b) => sum + b.quantityCurrent, 0);
-      if (total < dto.quantity) {
+      const total = batches.reduce(
+        (sum, b) => sum + Number(b.quantityCurrent),
+        0,
+      );
+      const qty = Number(dto.quantity);
+      if (total < qty) {
         throw new BadRequestException(
-          `Недостаточно остатка. Доступно: ${total}, запрошено: ${dto.quantity}`,
+          `Недостаточно остатка. Доступно: ${total}, запрошено: ${qty}`,
         );
       }
 
-      let remaining = dto.quantity;
+      let remaining = qty;
       for (const batch of batches) {
         if (remaining <= 0) break;
-        const take = Math.min(batch.quantityCurrent, remaining);
+        const currentQty = Number(batch.quantityCurrent);
+        const take = Math.min(currentQty, remaining);
+
         await tx.productSupply.update({
           where: { id: batch.id },
           data: { quantityCurrent: { decrement: take } },
@@ -351,8 +356,8 @@ export class ProductsService {
   private map(row: any): GoodItem {
     const supplies: Supply[] = row.supplies.map((s: any) => ({
       id: s.id,
-      quantity: s.quantity,
-      quantityCurrent: s.quantityCurrent,
+      quantity: Number(s.quantity),
+      quantityCurrent: Number(s.quantityCurrent),
       priceBuy: Number(s.priceBuy),
       priceSell: Number(s.priceSell),
       coefficient: s.coefficient != null ? Number(s.coefficient) : null,

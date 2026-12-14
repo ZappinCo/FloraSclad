@@ -20,11 +20,11 @@ model User {
 }
 
 model Color {
-  id        Int       @id @default(autoincrement())
-  name      String    @unique
-  products  Product[]
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  id              Int              @id @default(autoincrement())
+  name            String           @unique
+  products        Product[]
   inventoryGroups InventoryGroup[]
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
 
   @@map("colors")
 }
@@ -56,28 +56,43 @@ model Discount {
   @@map("discounts")
 }
 
+model InventoryGroup {
+  id        Int             @id @default(autoincrement())
+  name      String          @unique
+  type      String
+  colorId   Int?            @map("color_id")
+  color     Color?          @relation(fields: [colorId], references: [id])
+  products  Product[]
+  items     InventoryItem[]
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([type])
+  @@map("inventory_groups")
+}
+
 model Product {
-  id                 Int                      @id @default(autoincrement())
-  name               String
-  type               String
-  colorId            Int?                     @map("color_id")
-  color              Color?                   @relation(fields: [colorId], references: [id])
-  sizeId             Int?                     @map("size_id")
-  size               Size?                    @relation(fields: [sizeId], references: [id])
-  shelfLifeDays      Int?                     @map("shelf_life_days")
-  imageUrl           String?                  @map("image_url")
-  supplies           ProductSupply[]
-  bouquetItems       BouquetItem[]
-  orderItems         OrderItem[]
-  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
+  id               Int             @id @default(autoincrement())
+  name             String
+  type             String
+  colorId          Int?            @map("color_id")
+  color            Color?          @relation(fields: [colorId], references: [id])
+  sizeId           Int?            @map("size_id")
+  size             Size?           @relation(fields: [sizeId], references: [id])
+  shelfLifeDays    Int?            @map("shelf_life_days")
+  imageUrl         String?         @map("image_url")
   inventoryGroupId Int?            @map("inventory_group_id")
   inventoryGroup   InventoryGroup? @relation(fields: [inventoryGroupId], references: [id], onDelete: SetNull)
-  movements     StockMovement[]
+  supplies         ProductSupply[]
+  bouquetItems     BouquetItem[]
+  orderItems       OrderItem[]
+  movements        StockMovement[]
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
-  @@index([inventoryGroupId])
   @@index([type])
   @@index([name])
+  @@index([inventoryGroupId])
   @@map("products")
 }
 
@@ -100,8 +115,8 @@ model ProductSupply {
   product             Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
   supplyId            Int?                     @map("supply_id")
   supply              Supply?                  @relation(fields: [supplyId], references: [id], onDelete: SetNull)
-  quantity            Int
-  quantityCurrent     Int                      @map("quantity_current")
+  quantity            Decimal                  @db.Decimal(10, 3)
+  quantityCurrent     Decimal                  @map("quantity_current") @db.Decimal(10, 3)
   priceBuy            Decimal                  @map("price_buy") @db.Decimal(10, 2)
   priceSell           Decimal                  @map("price_sell") @db.Decimal(10, 2)
   coefficient         Decimal?                 @db.Decimal(4, 2)
@@ -110,7 +125,7 @@ model ProductSupply {
   receivedAt          DateTime                 @default(now()) @map("received_at") @db.Timestamptz
   createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz
   bouquetAllocations  BouquetItemAllocation[]
-  movements     StockMovement[]
+  movements           StockMovement[]
 
   @@index([productId])
   @@index([supplyId])
@@ -121,14 +136,22 @@ model ProductSupply {
 model Bouquet {
   id             Int           @id @default(autoincrement())
   name           String
+  type           String        @default("shop_window")
+  status         String        @default("agreed")
   imageUrl       String?       @map("image_url")
-  workCost       Decimal       @map("work_cost") @db.Decimal(10, 2)
+  referenceUrl   String?       @map("reference_url")
+  customerNote   String?       @map("customer_note")
+  requestedPrice Decimal?      @map("requested_price") @db.Decimal(10, 2)
+  workCost       Decimal       @map("work_cost") @db.Decimal(10, 2) @default(0)
   createdById    Int?          @map("created_by_id")
   disassembledAt DateTime?     @map("disassembled_at") @db.Timestamptz
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   items          BouquetItem[]
   orderItems     OrderItem[]
 
+  @@index([type])
+  @@index([status])
   @@map("bouquets")
 }
 
@@ -139,7 +162,7 @@ model BouquetItem {
   productId    Int                      @map("product_id")
   product      Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
   productName  String                   @map("product_name")
-  quantity     Int
+  quantity     Decimal                  @db.Decimal(10, 3)
   pricePerUnit Decimal                  @map("price_per_unit") @db.Decimal(10, 2)
   allocations  BouquetItemAllocation[]
   createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz
@@ -155,71 +178,11 @@ model BouquetItemAllocation {
   bouquetItem   BouquetItem   @relation(fields: [bouquetItemId], references: [id], onDelete: Cascade)
   supplyId      Int           @map("supply_id")
   supply        ProductSupply @relation(fields: [supplyId], references: [id], onDelete: Restrict)
-  quantity      Int
+  quantity      Decimal       @db.Decimal(10, 3)
 
   @@index([bouquetItemId])
   @@index([supplyId])
   @@map("bouquet_item_allocations")
-}
-
-model Order {
-  id             Int       @id @default(autoincrement())
-  recipientName  String?   @map("recipient_name")
-  recipientPhone String?   @map("recipient_phone")
-
-  deliveryType   String    @default("delivery") @map("delivery_type")
-  address        String?
-
-  deliveryFrom   DateTime  @map("delivery_from") @db.Timestamptz
-  deliveryTo     DateTime  @map("delivery_to") @db.Timestamptz
-
-  itemsTotal     Decimal   @map("items_total") @db.Decimal(10, 2)
-  deliveryCost   Decimal   @map("delivery_cost") @db.Decimal(10, 2) @default(0)
-  discountId     Int?      @map("discount_id")
-  discount       Discount? @relation(fields: [discountId], references: [id])
-  discountAmount Decimal   @map("discount_amount") @db.Decimal(10, 2) @default(0)
-  totalCost      Decimal   @map("total_cost") @db.Decimal(10, 2)
-
-  imageUrl       String?   @map("image_url")
-  note           String?
-
-  status         String    @default("new")
-  paymentStatus  String    @default("unpaid") @map("payment_status")
-
-  createdById    Int?      @map("created_by_id")
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-
-  items          OrderItem[]
-
-  clientId    Int?     @map("client_id")
-  client      Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
-
-  @@index([clientId])
-  @@index([deliveryFrom])
-  @@index([status])
-  @@map("orders")
-}
-
-model OrderItem {
-  id           Int      @id @default(autoincrement())
-  orderId      Int      @map("order_id")
-  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  bouquetId    Int?     @map("bouquet_id")
-  bouquet      Bouquet? @relation(fields: [bouquetId], references: [id], onDelete: SetNull)
-  productId    Int?     @map("product_id")
-  product      Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
-
-  name         String
-  quantity     Int      @default(1)
-  pricePerUnit Decimal  @map("price_per_unit") @db.Decimal(10, 2)
-  lineTotal    Decimal  @map("line_total") @db.Decimal(10, 2)
-
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
-
-  @@index([orderId])
-  @@map("order_items")
 }
 
 model Client {
@@ -230,10 +193,9 @@ model Client {
   comment   String?
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
-
-  links  ClientLink[]
-  dates  ClientDate[]
-  orders Order[]
+  links     ClientLink[]
+  dates     ClientDate[]
+  orders    Order[]
 
   @@index([name])
   @@map("clients")
@@ -275,20 +237,54 @@ model ClientDate {
   @@map("client_dates")
 }
 
+model Order {
+  id             Int       @id @default(autoincrement())
+  dailyNumber    Int?      @map("daily_number")
+  recipientName  String?   @map("recipient_name")
+  recipientPhone String?   @map("recipient_phone")
+  clientId       Int?      @map("client_id")
+  client         Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  deliveryType   String    @default("delivery") @map("delivery_type")
+  address        String?
+  deliveryFrom   DateTime  @map("delivery_from") @db.Timestamptz
+  deliveryTo     DateTime  @map("delivery_to") @db.Timestamptz
+  itemsTotal     Decimal   @map("items_total") @db.Decimal(10, 2)
+  deliveryCost   Decimal   @map("delivery_cost") @db.Decimal(10, 2) @default(0)
+  discountId     Int?      @map("discount_id")
+  discount       Discount? @relation(fields: [discountId], references: [id])
+  discountAmount Decimal   @map("discount_amount") @db.Decimal(10, 2) @default(0)
+  totalCost      Decimal   @map("total_cost") @db.Decimal(10, 2)
+  imageUrl       String?   @map("image_url")
+  note           String?
+  status         String    @default("new")
+  paymentStatus  String    @default("unpaid") @map("payment_status")
+  createdById    Int?      @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  items          OrderItem[]
 
-model InventoryGroup {
-  id        Int             @id @default(autoincrement())
-  name      String          @unique
-  type      String
-  colorId   Int?            @map("color_id")
-  color     Color?          @relation(fields: [colorId], references: [id])
-  products  Product[]
-  items     InventoryItem[]
-  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  @@index([deliveryFrom])
+  @@index([status])
+  @@index([clientId])
+  @@map("orders")
+}
 
-  @@index([type])
-  @@map("inventory_groups")
+model OrderItem {
+  id           Int      @id @default(autoincrement())
+  orderId      Int      @map("order_id")
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  bouquetId    Int?     @map("bouquet_id")
+  bouquet      Bouquet? @relation(fields: [bouquetId], references: [id], onDelete: SetNull)
+  productId    Int?     @map("product_id")
+  product      Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name         String
+  quantity     Decimal  @default(1) @db.Decimal(10, 3)
+  pricePerUnit Decimal  @map("price_per_unit") @db.Decimal(10, 2)
+  lineTotal    Decimal  @map("line_total") @db.Decimal(10, 2)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([orderId])
+  @@map("order_items")
 }
 
 model Inventory {
@@ -306,26 +302,23 @@ model Inventory {
 }
 
 model InventoryItem {
-  id                  Int             @id @default(autoincrement())
-  inventoryId         Int             @map("inventory_id")
-  inventory           Inventory       @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
-  groupId             Int?            @map("group_id")
-  group               InventoryGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  groupName           String          @map("group_name")
-  type                String
-  colorId             Int?            @map("color_id")
-  colorName           String?         @map("color_name")
-
-  accountingQuantity  Int             @map("accounting_quantity")
-  actualQuantity      Int?            @map("actual_quantity")
-  discrepancy         Int?
-  appliedDifference   Int?            @map("applied_difference")
-
-  surplusProductId    Int?            @map("surplus_product_id")
-  surplusPriceBuy     Decimal?        @map("surplus_price_buy") @db.Decimal(10, 2)
-
-  addedManually       Boolean         @default(false) @map("added_manually")
-  note                String?
+  id                 Int             @id @default(autoincrement())
+  inventoryId        Int             @map("inventory_id")
+  inventory          Inventory       @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  groupId            Int?            @map("group_id")
+  group              InventoryGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  groupName          String          @map("group_name")
+  type               String
+  colorId            Int?            @map("color_id")
+  colorName          String?         @map("color_name")
+  accountingQuantity Int             @map("accounting_quantity")
+  actualQuantity     Int?            @map("actual_quantity")
+  discrepancy        Int?
+  appliedDifference  Int?            @map("applied_difference")
+  surplusProductId   Int?            @map("surplus_product_id")
+  surplusPriceBuy    Decimal?        @map("surplus_price_buy") @db.Decimal(10, 2)
+  addedManually      Boolean         @default(false) @map("added_manually")
+  note               String?
 
   @@index([inventoryId])
   @@map("inventory_items")
@@ -337,8 +330,8 @@ model StockMovement {
   product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
   supplyId  Int?           @map("supply_id")
   supply    ProductSupply? @relation(fields: [supplyId], references: [id], onDelete: SetNull)
-  type      String         // receipt | write_off | sale | inventory_shortage | inventory_surplus
-  quantity  Int            // положительное — приход, отрицательное — расход
+  type      String
+  quantity  Decimal        @db.Decimal(10, 3)
   priceBuy  Decimal?       @map("price_buy") @db.Decimal(10, 2)
   priceSell Decimal?       @map("price_sell") @db.Decimal(10, 2)
   reason    String?

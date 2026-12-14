@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchBouquets, fetchBouquet } from '../api/bouquets';
+import { fetchBouquet, fetchBouquets } from '../api/bouquets';
+import type { BouquetFilter } from '@flora/shared';
 
-export function useBouquets() {
+export function useBouquets(filter: BouquetFilter = 'all') {
   return useQuery({
-    queryKey: ['bouquets'],
-    queryFn: fetchBouquets,
+    queryKey: ['bouquets', 'list', filter],
+    queryFn: () => fetchBouquets(filter),
     staleTime: 30_000,
   });
 }
@@ -14,5 +15,6 @@ export function useBouquet(id: number) {
     queryKey: ['bouquet', id],
     queryFn: () => fetchBouquet(id),
     enabled: Number.isFinite(id) && id > 0,
+    staleTime: 0,
   });
 }

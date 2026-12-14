@@ -12,6 +12,7 @@ import {
   History,
   Package,
   Pencil,
+  ShoppingBag,
   Tag,
   Trash2,
   X,
@@ -24,6 +25,7 @@ import {
   type Supply,
 } from '@flora/shared';
 import { fetchProduct, deleteProduct, updateSupplyPrice } from '../api/products';
+import { quickSale } from '../api/orders';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 
 export function GoodDetailPage() {
@@ -75,6 +77,11 @@ function GoodDetail({ item }: { item: GoodItem }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [repriceSupply, setRepriceSupply] = useState<Supply | null>(null);
 
+  // Продажа из магазина
+  const [sellOpen, setSellOpen] = useState(false);
+  const [sellQty, setSellQty] = useState('1');
+  const [sellError, setSellError] = useState<string | null>(null);
+
   const deleteMutation = useMutation({
     mutationFn: () => deleteProduct(item.id),
     onSuccess: () => {
@@ -86,6 +93,35 @@ function GoodDetail({ item }: { item: GoodItem }) {
       setDeleteError(err.message || 'Не удалось удалить товар');
     },
   });
+
+  const sellMutation = useMutation({
+    mutationFn: (quantity: number) =>
+      quickSale({
+        items: [{ type: 'product', productId: item.id, quantity }],
+        paymentStatus:"paid"
+      }),
+    onSuccess: (order) => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['product', item.id] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      setSellOpen(false);
+      navigate(`/orders/${order.id}`);
+    },
+    onError: (err: Error) => setSellError(err.message),
+  });
+
+  function handleSellSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSellError(null);
+    const q = parseFloat(sellQty.replace(',', '.'));
+    if (!q || q <= 0) {
+      return setSellError('Введите положительное число');
+    }
+    if (q > item.totalQuantity) {
+      return setSellError(`На складе только ${item.totalQuantity}`);
+    }
+    sellMutation.mutate(q);
+  }
 
   const showFlowerInfo = item.type === 'flowers' || item.type === 'grass';
 
@@ -235,8 +271,25 @@ function GoodDetail({ item }: { item: GoodItem }) {
       </section>
 
       <section className="flex flex-col gap-4 mt-2">
+        {/* Продать из магазина */}
         <button
           className="button button-primary w-full py-3.5 rounded-xl text-button disabled:opacity-50"
+          disabled={item.totalQuantity === 0}
+          onClick={() => {
+            setSellError(null);
+            setSellQty('1');
+            setSellOpen(true);
+          }}
+          title={
+            item.totalQuantity === 0 ? 'Нет остатка для продажи' : undefined
+          }
+        >
+          <ShoppingBag className="h-5 w-5" />
+          Продать из магазина
+        </button>
+
+        <button
+          className="button button-tertiary w-full py-3.5 rounded-xl text-button disabled:opacity-50"
           disabled={!activeSupply || activeSupply.quantityCurrent === 0}
           onClick={() => activeSupply && setRepriceSupply(activeSupply)}
           title={
@@ -298,6 +351,85 @@ function GoodDetail({ item }: { item: GoodItem }) {
           supply={repriceSupply}
           onClose={() => setRepriceSupply(null)}
         />
+      )}
+
+      {sellOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !sellMutation.isPending)
+              setSellOpen(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-t-2xl bg-background p-6 shadow-xl sm:rounded-2xl">
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <h2 className="text-heading-2 text-text-primary">
+                Продажа из магазина
+              </h2>
+              <button
+                onClick={() => setSellOpen(false)}
+                className="rounded-lg p-1 text-text-secondary hover:bg-surface"
+                disabled={sellMutation.isPending}
+                aria-label="Закрыть"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-3 text-body-sm text-text-secondary">
+              {item.name} • на складе {item.totalQuantity} шт
+            </div>
+
+            <form onSubmit={handleSellSubmit} className="flex flex-col gap-3">
+              <label className="field">
+                <span className="field-label">Количество</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={0.001}
+                  step={0.001}
+                  value={sellQty}
+                  onChange={(e) => setSellQty(e.target.value)}
+                  autoFocus
+                  disabled={sellMutation.isPending}
+                />
+                <small className="field-hint">
+                  Можно указать дробное (например, 0.5)
+                </small>
+              </label>
+
+              {sellError && (
+                <div className="rounded-xl bg-cancelled-bg px-3 py-2 text-body-sm text-cancelled-text">
+                  {sellError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  className="button button-tertiary"
+                  onClick={() => setSellOpen(false)}
+                  disabled={sellMutation.isPending}
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="button button-primary"
+                  disabled={sellMutation.isPending}
+                >
+                  {sellMutation.isPending ? (
+                    <>
+                      <span className="button-loader" /> Продажа…
+                    </>
+                  ) : (
+                    'Продать'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </main>
   );
@@ -443,7 +575,7 @@ function RepriceSupplyModal({
 }
 
 // ============================================================
-// Карточка партии (без изменений)
+// Карточка партии
 // ============================================================
 
 function BatchCard({

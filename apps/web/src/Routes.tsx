@@ -29,6 +29,7 @@ import { useOrdersDashboard } from './hooks/useOrders';
 import { InventoriesPage } from './pages/InventoriesPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { MovementHistoryPage } from './pages/MovementHistoryPage';
+import { BouquetEditPage } from './pages/BouquetEditPage';
 
 function Root() {
   const { user } = useAuth();
@@ -97,6 +98,7 @@ export const router = createBrowserRouter([
           { path: 'bouquets', element: <BouquetsPage /> },
           { path: 'bouquets/new', element: <BouquetCreatePage /> },
           { path: 'bouquets/:id', element: <BouquetDetailPage /> },
+          { path: 'bouquets/:id/edit', element: <BouquetEditPage /> },
           { path: 'inventories', element: <InventoriesPage /> },
           { path: 'inventories/:id', element: <InventoryPage /> },
           { path: 'detailgood/:id/movements', element: <MovementHistoryPage /> },
